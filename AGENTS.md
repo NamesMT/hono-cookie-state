@@ -101,8 +101,7 @@ Node 24 where CI runs 22. One-time trusted-publisher setup is in the README.
 ## Gotchas
 
 - `quickcheck` passes without running any test — use `pnpm run check` before pushing.
-- `dist/` is gitignored, never committed, but a stale copy exists locally; `prepublishOnly`
-  (`pnpm run build`) means `npm publish` builds again.
+- `dist/` is gitignored. `prepack` rebuilds it for both packing and publishing.
 - changelogen's `--clean` fails when `git status --porcelain` is non-empty; ignored files such as
   `dist/` do not count.
 - `@namesmt/utils` is a devDependency but tsdown bundles its helpers into `dist/index.mjs`, so the
