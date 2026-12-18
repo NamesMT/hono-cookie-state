@@ -1,6 +1,45 @@
 # Changelog
 
 
+## v0.2.0
+
+[compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.1.10...v0.2.0)
+
+### 🩹 Fixes
+
+- **release:** Validate canonical versions and order prereleases with semver ([1107a0f](https://github.com/NamesMT/hono-cookie-state/commit/1107a0f))
+- **release:** Validate notes before pushing the commit and tag atomically ([993eff2](https://github.com/NamesMT/hono-cookie-state/commit/993eff2))
+- ⚠️  Require a private cookie secret before handling requests ([f61ed85](https://github.com/NamesMT/hono-cookie-state/commit/f61ed85))
+- Build distribution files for clean npm and pnpm packs ([67099c8](https://github.com/NamesMT/hono-cookie-state/commit/67099c8))
+- Mark GitHub prereleases and publish them to npm next ([68fc471](https://github.com/NamesMT/hono-cookie-state/commit/68fc471))
+
+### 📖 Documentation
+
+- Add the working-method, conciseness and user-docs rules ([05f7508](https://github.com/NamesMT/hono-cookie-state/commit/05f7508))
+- Make the README rule a preference, not a false description ([52eebcd](https://github.com/NamesMT/hono-cookie-state/commit/52eebcd))
+- Add the three-tier docs convention ([05c1e2b](https://github.com/NamesMT/hono-cookie-state/commit/05c1e2b))
+- **agent:** Canonical section names and order, and the method inline ([4f807d1](https://github.com/NamesMT/hono-cookie-state/commit/4f807d1))
+- **agents:** Bound code-comment length, not just its topic ([2c21a1e](https://github.com/NamesMT/hono-cookie-state/commit/2c21a1e))
+- Re-baseline agent docs onto canonical blocks ([388042c](https://github.com/NamesMT/hono-cookie-state/commit/388042c))
+
+### 🏡 Chore
+
+- **devcontainer:** Migrate pnpm store mount to XDG ~/.local/share/pnpm ([6fbca06](https://github.com/NamesMT/hono-cookie-state/commit/6fbca06))
+
+### ✅ Tests
+
+- **release:** Distinguish invalid versions from non-increasing updates ([31382f2](https://github.com/NamesMT/hono-cookie-state/commit/31382f2))
+
+#### ⚠️ Breaking Changes
+
+- ⚠️  Require a private cookie secret before handling requests ([f61ed85](https://github.com/NamesMT/hono-cookie-state/commit/f61ed85))
+
+### ❤️ Contributors
+
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+- Codex
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v0.1.10
 
 [compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.1.9...v0.1.10)
