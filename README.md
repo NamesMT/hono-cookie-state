@@ -101,6 +101,8 @@ This package copies the inline, rewritten [`iron-crypto.ts`](https://github.com/
 
 Run `pnpm install` before checking a version locally. Use a higher SemVer without a leading `v` or build metadata. For example, `1.0.0-rc.10` follows `1.0.0-rc.2`.
 
+Prereleases are marked on GitHub and published to npm under `next`, leaving `latest` unchanged.
+
 Releases are version-first and manual. Go to **Actions → Release → Run workflow**, enter the version to ship (e.g. `0.2.0`) and optionally tick `dry-run` to stop before pushing. The workflow validates the version, runs the lint/type/test gate, builds, lets changelogen bump `package.json`, write `CHANGELOG.md`, commit and tag `v<version>`, pushes that, creates the GitHub release and publishes to npm via trusted publishing (OIDC). A pushed tag publishes nothing — only a workflow dispatch does.
 
 First-time setup: publish the package once by hand, then add this repository as a trusted publisher on npmjs.com (package → Settings → Trusted Publisher), naming the workflow file `release.yml`.
