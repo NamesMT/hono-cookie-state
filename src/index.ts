@@ -38,12 +38,8 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
   cookieKey?: string
 
   /**
-   * Secret used to sign the cookie, min length is 32
-   *
-   * While the interface allows optional and have a default value,
-   * it will log a WARNING if no secret is explicitly provided (due to some runtime's constraints to access env vars on init)
-   *
-   * @default ${env.COOKIE_STATE_SECRET}
+   * Random cookie secret of at least 32 characters. If omitted, the middleware
+   * reads COOKIE_STATE_SECRET from the runtime environment on each request.
    */
   secret?: string | ((env: Record<string, string | undefined>) => string)
 
@@ -69,14 +65,12 @@ export function createCookieState<T extends Record<string, any>, K extends strin
   // The context variable stays keyed by `key`, the cookie name may differ
   const cookieName = cookieKey ?? key
 
-  if (!secret) {
-    console.warn('[createCookieState]: No secret provided for cookie state, it is recommended to explicitly set `secret`')
-    secret = env => env.COOKIE_STATE_SECRET ?? 'cookie-state-secret_cookie-state-secret'
-  }
-
   return createMiddleware(async (c, next) => {
     const envs = env(c) as Record<string, string | undefined>
-    const secretPwd = typeof secret === 'function' ? secret(envs) : secret
+    const secretPwd = typeof secret === 'function' ? secret(envs) : secret ?? envs.COOKIE_STATE_SECRET
+    const minimum = Math.max(sealDefaults.encryption.minPasswordlength, sealDefaults.integrity.minPasswordlength)
+    if (typeof secretPwd !== 'string' || secretPwd.length < minimum)
+      throw new Error(`[createCookieState] Set secret or COOKIE_STATE_SECRET to a random string of at least ${minimum} characters`)
 
     const pDCookie = getCookie(c, cookieName)
     const pD = pDCookie

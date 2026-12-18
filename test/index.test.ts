@@ -1,6 +1,6 @@
-import { CookieState, createCookieState } from '#src/index.js'
 import { Hono } from 'hono'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CookieState, createCookieState } from '#src/index.js'
 
 const SECRET = 'a-very-long-secret-string-for-cookie-state-testing-1234567890'
 
@@ -78,5 +78,39 @@ describe('createCookieState', () => {
 
     const res = await app.request('/set')
     expect(res.headers.get('set-cookie')?.startsWith('state=')).toBe(true)
+  })
+})
+
+describe('secret configuration', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it.each([undefined, '', 'too short', () => 'short'])('rejects invalid secrets before application code runs (%#)', async (secret) => {
+    vi.stubEnv('COOKIE_STATE_SECRET', undefined)
+    const handler = vi.fn(() => new Response('unexpected'))
+    const app = new Hono()
+      .use(createCookieState({ key: 'state', secret }))
+      .get('/', handler)
+      .onError(() => new Response('configuration error', { status: 500 }))
+    const response = await app.request('/')
+    expect(response.status).toBe(500)
+    expect(handler).not.toHaveBeenCalled()
+    expect(response.headers.has('set-cookie')).toBe(false)
+  })
+
+  it('reads COOKIE_STATE_SECRET at request time', async () => {
+    const app = new Hono()
+      .use(createCookieState<{ count: number }, 'state'>({ key: 'state' }))
+      .get('/', (c) => {
+        const state = c.get('state')
+        state.data.count = (state.data.count ?? 0) + 1
+        return c.text(String(state.data.count))
+      })
+    vi.stubEnv('COOKIE_STATE_SECRET', SECRET)
+    const first = await app.request('/')
+    const cookie = first.headers.get('set-cookie')!.split(';')[0]
+    const second = await app.request('/', { headers: { cookie } })
+    expect(await second.text()).toBe('2')
   })
 })

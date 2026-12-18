@@ -48,17 +48,23 @@ bun add -D hono-cookie-state
 pnpm install -D hono-cookie-state
 ```
 
+### Configure a secret before upgrading
+
+Set `COOKIE_STATE_SECRET` in the runtime environment or pass `secret` directly. Generate a random value once (for example, with `openssl rand -hex 32`) and store it in your deployment’s secret manager. Use the same value across instances.
+
+The middleware rejects missing secrets and strings shorter than 32 characters before your handler runs. If you previously used the built-in fallback, switching to a private secret invalidates those cookies. Users will start with fresh state.
+
 ### Import and use
 
 ```ts
 import type { CookieState } from 'hono-cookie-state'
+import { Hono } from 'hono'
 import { createCookieState } from 'hono-cookie-state'
 
 // Usage is as simple .use() the created middleware, and just update the state's data, the cookie will automatically be updated when the data has changed, or is near expiration with `autoRefreshSession=true` (default)
 const app = new Hono()
   .use(createCookieState({
     key: 'hiWorld',
-    secret: 'password_at_least_32_characters!',
     cookieOptions: {
       maxAge: 90 * 60, // 90 mins
       sameSite: 'None',
@@ -71,14 +77,14 @@ const app = new Hono()
   .get('/sample', async (c) => {
     const state = c.var.hiWorld // is of type CookieState<any>
     state.data.hi = 'world'
+    return c.text('OK')
   })
 
 // For more complex usage, you can populate Hono's init Env:
-const app = new Hono<{ Variables: { hiWorld: CookieState<{ hello: string }> } }>()
+const typedApp = new Hono<{ Variables: { hiWorld: CookieState<{ hello: string }> } }>()
 // Or pass the data type into createCookieState, note you need to also pass the key as the second generic, due to TS limitation:
 createCookieState<{ hello: string }, 'hiWorld'>({
   key: 'hiWorld',
-  secret: 'password_at_least_32_characters!',
 })
 ```
 
