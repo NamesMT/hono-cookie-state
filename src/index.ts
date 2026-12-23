@@ -7,6 +7,16 @@ import { getCookie, setCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
 import { seal, defaults as sealDefaults, unseal } from './internal/iron-crypto'
 
+/** Copies nested objects and arrays, so a constant returned by `initData` is never mutated across requests. */
+function clonePlain<V>(value: V): V {
+  if (Array.isArray(value))
+    return value.map(clonePlain) as V
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined
+  return proto === Object.prototype || proto === null
+    ? Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, clonePlain(v)])) as V
+    : value
+}
+
 export class CookieState<T extends Record<string, any>> {
   public metadata: Record<string, any> = {}
 
@@ -77,7 +87,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
       ? await unseal(pDCookie, secretPwd, sealDefaults).catch(() => ({})) as { data?: T, metadata?: Record<string, any> }
       : null
 
-    const iData = initData ? await initData(c) : {} as T
+    const iData = initData ? clonePlain(await initData(c)) : {} as T
     const CSI = new CookieState<T>(pD
       ? { ...pD, data: { ...iData, ...pD.data } }
       : { data: iData })
