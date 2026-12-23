@@ -123,3 +123,32 @@ describe('cookie name binding', () => {
     expect((await visit({}, `state=${old}`)).data).toEqual({ user: 'a' })
   })
 })
+
+describe('onUnsealError', () => {
+  it('reports why a cookie was rejected, then continues with fresh state', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const messages: string[] = []
+    const options: Options = {
+      cookieOptions: { maxAge: 60 },
+      onUnsealError: (error, c) => void messages.push(`${c.req.path} ${error.message}`),
+    }
+    const { cookie } = await visit(options, undefined, d => void (d.a = 1))
+    await visit(options)
+    await visit(options, cookie)
+    expect(messages).toEqual([])
+
+    await visit(options, 'state=garbage')
+    await visit(options, `${cookie}x`)
+    await visit({ ...options, cookieKey: 'other' }, cookie!.replace('state=', 'other='))
+    vi.setSystemTime(Date.now() + 3600_000)
+    const last = await visit(options, cookie)
+    expect(messages).toEqual([
+      '/ Incorrect number of sealed components',
+      '/ Bad hmac value',
+      '/ Sealed for another cookie',
+      '/ Expired seal',
+    ])
+    expect(last.res.status).toBe(200)
+    expect(last.data).toEqual({})
+  })
+})
