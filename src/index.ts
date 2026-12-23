@@ -22,6 +22,13 @@ function toStored<V>(value: V): V {
   return JSON.parse(JSON.stringify({ value })).value
 }
 
+/** Lifetime of the seal in milliseconds, matching when the browser drops the cookie. 0 means no expiry. */
+function sealTtl({ maxAge, expires }: CookieOptions = {}): number {
+  if (maxAge)
+    return maxAge * 1000
+  return expires ? expires.getTime() - Date.now() : 0
+}
+
 export class CookieState<T extends Record<string, any>> {
   public metadata: Record<string, any> = {}
 
@@ -117,7 +124,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
             data: CSI.data,
           },
           secretPwd,
-          { ...sealDefaults, ...(cookieOptions?.maxAge && { ttl: cookieOptions.maxAge * 1000 }) },
+          { ...sealDefaults, ttl: sealTtl(cookieOptions) },
         ),
         cookieOptions,
       )

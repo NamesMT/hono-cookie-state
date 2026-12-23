@@ -1,6 +1,6 @@
 import type { CreateCookieStateParams } from '#src/index.js'
 import { Hono } from 'hono'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCookieState } from '#src/index.js'
 
 const SECRET = 'a-very-long-secret-string-for-cookie-state-testing-1234567890'
@@ -22,6 +22,11 @@ async function visit(options: Options, cookie?: string, act: (data: Data) => voi
   const setCookie = res.headers.get('set-cookie')
   return { res, data, setCookie, cookie: setCookie?.split(';')[0] }
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('cookie prefix', () => {
   it.each([['host', '__Host-state='], ['secure', '__Secure-state=']] as const)('reads back the cookie it wrote with prefix %s', async (prefix, name) => {
@@ -77,5 +82,24 @@ describe('change detection', () => {
     const cleared = await app.request('/', { headers: { cookie: cookie! } })
     expect(cleared.status).toBe(200)
     expect((await visit({}, cleared.headers.get('set-cookie')!.split(';')[0])).data).toEqual({})
+  })
+})
+
+describe('expiry', () => {
+  it('stops accepting a copied cookie once cookieOptions.expires has passed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const options: Options = { cookieOptions: { expires: new Date(Date.now() + 3600_000) } }
+    const { cookie } = await visit(options, undefined, d => void (d.user = 'a'))
+    expect((await visit(options, cookie)).data).toEqual({ user: 'a' })
+    vi.setSystemTime(Date.now() + 2 * 3600_000)
+    expect((await visit(options, cookie)).data).toEqual({})
+  })
+
+  it('lets maxAge win over expires, as browsers do', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const options: Options = { cookieOptions: { maxAge: 7200, expires: new Date(Date.now() + 60_000) } }
+    const { cookie } = await visit(options, undefined, d => void (d.user = 'a'))
+    vi.setSystemTime(Date.now() + 3600_000)
+    expect((await visit(options, cookie)).data).toEqual({ user: 'a' })
   })
 })
