@@ -1,6 +1,14 @@
 /* eslint-disable e18e/prefer-static-regex */
 /**
  * @credit https://github.com/h3js/h3/blob/main/src/utils/internal/iron-crypto.ts
+ *
+ * Based on https://github.com/brc-dd/iron-webcrypto/tree/v1.2.1
+ * Copyright (c) 2021 Divyansh Singh.
+ * https://github.com/brc-dd/iron-webcrypto/blob/v1.2.1/LICENSE.md
+ *
+ * Based on https://github.com/hapijs/iron/tree/v7.0.1
+ * Copyright (c) 2012-2022, Project contributors Copyright (c) 2012-2020, Sideway Inc All rights reserved.
+ * https://github.com/hapijs/iron/blob/v7.0.1/LICENSE.md
  */
 
 import {

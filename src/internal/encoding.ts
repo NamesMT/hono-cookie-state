@@ -2,6 +2,10 @@
 /* eslint-disable node/prefer-global/buffer */
 /**
  * @credit https://github.com/h3js/h3/blob/main/src/utils/internal/encoding.ts
+ *
+ * Base64 encoding based on https://github.com/denoland/std/tree/main/encoding (modified with url compatibility)
+ * Copyright 2018-2024 the Deno authors. All rights reserved. MIT license.
+ * https://github.com/denoland/std/blob/main/LICENSE
  */
 
 export const textEncoder: TextEncoder = /* @__PURE__ */ new TextEncoder()
