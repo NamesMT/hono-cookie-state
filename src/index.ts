@@ -7,14 +7,23 @@ import { getCookie, setCookie } from 'hono/cookie'
 import { createMiddleware } from 'hono/factory'
 import { seal, defaults as sealDefaults, unseal } from './internal/iron-crypto'
 
-/** Copies nested objects and arrays, so a constant returned by `initData` is never mutated across requests. */
-function clonePlain<V>(value: V): V {
+/** Copies plain objects, arrays, dates, maps and sets, so `initData` may return a shared constant. Class instances are kept as is. */
+function copy<V>(value: V): V
+function copy(value: unknown): unknown {
   if (Array.isArray(value))
-    return value.map(clonePlain) as V
+    return value.map(copy)
+  if (value instanceof Date)
+    return new Date(value)
+  if (value instanceof Map)
+    return new Map(Array.from(value, copy))
+  if (value instanceof Set)
+    return new Set(Array.from(value, copy))
   const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined
-  return proto === Object.prototype || proto === null
-    ? Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, clonePlain(v)])) as V
-    : value
+  return proto === null || (proto && Object.getPrototypeOf(proto) === null) ? copyFields(value as object) : value
+}
+
+function copyFields<V extends object>(value: V): V {
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, copy(v)])) as V
 }
 
 /** Browsers ignore a cookie whose name and value together exceed this many bytes. */
@@ -105,6 +114,8 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
    * The initial data of the CookieState instance
    *
    * NOTE: This function is run even if there is data from the previous cookie, data is shallow merged together.
+   *
+   * Create class instances inside this function: an instance defined outside it is shared between visitors.
    */
   initData?: (c: Context) => Awaitable<T>
 
@@ -146,7 +157,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
         })
       : null
 
-    const iData = initData ? clonePlain(await initData(c)) : {} as T
+    const iData = initData ? copyFields(await initData(c) ?? {} as T) : {} as T
     const CSI = new CookieState<T>(pD
       ? { metadata: pD.metadata, data: { ...iData, ...pD.data } }
       : { data: iData })
