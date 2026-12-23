@@ -97,8 +97,14 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
   autoRefreshSession?: boolean
 
   cookieOptions?: CookieOptions
+
+  /**
+   * Called when a received cookie is rejected (expired, tampered with, sealed with an unknown
+   * secret or for another cookie). The request then continues with fresh state, unless this throws.
+   */
+  onUnsealError?: (error: Error, c: Context) => Awaitable<void>
 }
-export function createCookieState<T extends Record<string, any>, K extends string>({ key, cookieKey, secret, initData, autoRefreshSession = true, cookieOptions }: CreateCookieStateParams<T> & { key: K }): MiddlewareHandler<{
+export function createCookieState<T extends Record<string, any>, K extends string>({ key, cookieKey, secret, initData, autoRefreshSession = true, cookieOptions, onUnsealError }: CreateCookieStateParams<T> & { key: K }): MiddlewareHandler<{
   Variables: { [key in K]: CookieState<T> }
 }> {
   // The context variable stays keyed by `key`, the cookie name may differ
@@ -114,7 +120,10 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
     const pDCookie = getCookie(c, cookieName, cookieOptions?.prefix)
     const pD = pDCookie
-      ? await openCookie<T>(pDCookie, secretPwd, sentName).catch((): SealedState<T> => ({}))
+      ? await openCookie<T>(pDCookie, secretPwd, sentName).catch(async (error): Promise<SealedState<T>> => {
+          await onUnsealError?.(error, c)
+          return {}
+        })
       : null
 
     const iData = initData ? clonePlain(await initData(c)) : {} as T
