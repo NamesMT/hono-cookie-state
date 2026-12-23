@@ -72,7 +72,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
     if (typeof secretPwd !== 'string' || secretPwd.length < minimum)
       throw new Error(`[createCookieState] Set secret or COOKIE_STATE_SECRET to a random string of at least ${minimum} characters`)
 
-    const pDCookie = getCookie(c, cookieName)
+    const pDCookie = getCookie(c, cookieName, cookieOptions?.prefix)
     const pD = pDCookie
       ? await unseal(pDCookie, secretPwd, sealDefaults).catch(() => ({})) as { data?: T, metadata?: Record<string, any> }
       : null
