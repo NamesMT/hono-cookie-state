@@ -51,11 +51,11 @@ bun add hono-cookie-state
 pnpm install hono-cookie-state
 ```
 
-### Configure a secret before upgrading
+### Configure a secret
 
 Set `COOKIE_STATE_SECRET` in the runtime environment or pass `secret` directly. Generate a random value once (for example, with `openssl rand -hex 32`) and store it in your deployment’s secret manager. Use the same value across instances.
 
-The middleware rejects missing secrets and strings shorter than 32 characters before your handler runs. If you previously used the built-in fallback, switching to a private secret invalidates those cookies. Users will start with fresh state.
+The middleware rejects missing secrets and strings shorter than 32 characters before your handler runs.
 
 ### Import and use
 
@@ -64,7 +64,7 @@ import type { CookieState } from 'hono-cookie-state'
 import { Hono } from 'hono'
 import { createCookieState } from 'hono-cookie-state'
 
-// Usage is as simple .use() the created middleware, and just update the state's data, the cookie will automatically be updated when the data has changed, or is near expiration with `autoRefreshSession=true` (default)
+// Change `state.data`; the cookie updates when it changes or is close to expiring
 const app = new Hono()
   .use(createCookieState({
     key: 'hiWorld',
@@ -100,7 +100,7 @@ Pass a list with the new secret first. New cookies use the first secret; the oth
 ```ts
 createCookieState({
   key: 'hiWorld',
-  secret: env => [env.COOKIE_STATE_SECRET!, env.OLD_COOKIE_STATE_SECRET!],
+  secret: env => [env.COOKIE_STATE_SECRET!, env.OLD_COOKIE_STATE_SECRET!].filter(Boolean),
 })
 ```
 
@@ -120,6 +120,7 @@ createCookieState({
 ### Limits
 
 - **Size:** browsers silently drop a cookie over 4,096 bytes (name and value), which is about 2,800 characters of JSON. The middleware logs a warning when that happens.
+- **Class instances:** create them inside `initData`. An instance defined outside it is shared between visitors.
 - **Logout:** clearing `state.data` replaces the browser’s cookie, but a copy made earlier works until it expires. To revoke sessions, keep a session id in the state and check it on your server.
 - **Parallel requests:** the last response wins and replaces the whole state. Keep unrelated state under separate keys.
 - **Streaming:** changes made after the response has started are not saved.

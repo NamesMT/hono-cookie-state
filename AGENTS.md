@@ -11,11 +11,9 @@ Where knowledge lives, and when to reach for each:
 | tier | what it holds | when you use it |
 | --- | --- | --- |
 | `AGENTS.md` — this file | orientation and the rules that prevent defects | read every session; write when a rule is learned the hard way |
-| `.agentDocs/` | depth: module rationale, traps with their causes, compatibility | read on demand, before touching that area; write when a rule needs its reasoning kept |
-| `docs/` | how-to and reference for a person using this package | read when the task is user-facing; write in the same commit as the change |
-| `README.md` | the first read, for a person | write alongside `docs/` |
+| `README.md` | the first read, for a person | write in the same commit as the change |
 
-- **One home per fact.** State the rule here, keep the reasoning in `.agentDocs/` and link it — never both.
+- **One home per fact.** State the rule here and leave the reasoning to the commit message.
 - **A dead pointer is a bug.** If the target is gone, delete the pointer rather than leave it.
 - Move depth behind a pointer once a section outgrows a screen or two; keep the rule inline.
 
@@ -40,9 +38,9 @@ pnpm run prerelease       # alias of `pnpm run check`
 - `src/internal/` — inlined from h3: `iron-crypto.ts` (`seal` / `unseal` / `defaults`) and
   `encoding.ts` (base64url helpers).
 - `test/` — `index.test.ts` (round trip, `cookieKey`, secret validation) and `state.test.ts` (everything else), importing through the `#src/index.js` alias.
-- `scripts/` — `check-release-version.mjs` and `release-notes.mjs`, used only by `release`.
-- `.github/workflows/` — `quickcheck` (lint + types) and `test-and-codecov` (coverage) are
-  `workflow_dispatch`-only; `typedoc` publishes Pages docs on push to `main`; `release` is manual.
+- `scripts/` — `verify-release.mjs`, run by `check`; `check-release-version.mjs` and `release-notes.mjs`, used only by `release`.
+- `.github/workflows/` — `quickcheck` runs the full check and pack on pushes and PRs to `main`;
+  `test-and-codecov` is `workflow_dispatch`-only; `typedoc` publishes Pages docs on push to `main`; `release` is manual.
 
 ## Conventions
 
@@ -73,7 +71,7 @@ pnpm run prerelease       # alias of `pnpm run check`
 - **Report the risk with the change** — correctness, security, operational and integration; plus what
   you could not verify and every assumption you made. An unverified claim marked as such beats a
   confident one that is wrong.
-- **Missing recall of this repo?** Read this file, `.agentDocs/` and `git log` before acting, then ask
+- **Missing recall of this repo?** Read this file and `git log` before acting, then ask
   1–3 focused questions rather than guessing at intent.
 
 ## Conciseness
@@ -95,8 +93,8 @@ depth in `<details>` spoilers and add visuals where they help. Docs ship in the 
 
 Manual and version-first: dispatch **Actions → Release → Run workflow** with the version; only that
 dispatch publishes (a pushed tag does not). `dry-run` still creates the commit and tag locally and
-stops before push, GitHub release and npm publish. The gate is `pnpm run check`; the workflow runs
-Node 24 where CI runs 22. One-time trusted-publisher setup is in the README.
+stops before push, GitHub release and npm publish. The gate is `pnpm run check`; it runs
+on Node 24, and only `test-and-codecov` uses 22. One-time trusted-publisher setup is in the README.
 
 ## Gotchas
 
