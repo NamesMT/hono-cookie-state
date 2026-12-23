@@ -20,6 +20,9 @@
   * [Usage](#usage)
     * [Install package](#install-package)
     * [Import and use](#import-and-use)
+    * [Rotate the secret](#rotate-the-secret)
+    * [Know when a cookie is rejected](#know-when-a-cookie-is-rejected)
+    * [Limits](#limits)
   * [Roadmap](#roadmap)
   * [Credits and Notes](#credits-and-notes)
   * [Releasing](#releasing)
@@ -39,13 +42,13 @@
 
 ```sh
 # npm
-npm install -D hono-cookie-state
+npm install hono-cookie-state
 
 # bun
-bun add -D hono-cookie-state
+bun add hono-cookie-state
 
 # pnpm
-pnpm install -D hono-cookie-state
+pnpm install hono-cookie-state
 ```
 
 ### Configure a secret before upgrading
@@ -67,7 +70,7 @@ const app = new Hono()
     key: 'hiWorld',
     cookieOptions: {
       maxAge: 90 * 60, // 90 mins
-      sameSite: 'None',
+      sameSite: 'Lax',
       secure: true,
       path: '/',
       httpOnly: true,
@@ -87,6 +90,40 @@ createCookieState<{ hello: string }, 'hiWorld'>({
   key: 'hiWorld',
 })
 ```
+
+Set `httpOnly`, `secure`, `sameSite` and `maxAge` yourself, as above: without `cookieOptions` the cookie has none of them, and its value never expires. Use `sameSite: 'None'` only if other sites must send the cookie.
+
+### Rotate the secret
+
+Pass a list with the new secret first. New cookies use the first secret; the others only read existing cookies, which move to the new secret on their next request (unless `autoRefreshSession` is off).
+
+```ts
+createCookieState({
+  key: 'hiWorld',
+  secret: env => [env.COOKIE_STATE_SECRET!, env.OLD_COOKIE_STATE_SECRET!],
+})
+```
+
+Remove the old secret after your cookies’ `maxAge` has passed.
+
+### Know when a cookie is rejected
+
+An expired, tampered or unreadable cookie gives the visitor fresh state. Use `onUnsealError` to log it:
+
+```ts
+createCookieState({
+  key: 'hiWorld',
+  onUnsealError: (error, c) => console.warn(c.req.path, error.message),
+})
+```
+
+### Limits
+
+- **Size:** browsers silently drop a cookie over 4,096 bytes (name and value), which is about 2,800 characters of JSON. The middleware logs a warning when that happens.
+- **Logout:** clearing `state.data` replaces the browser’s cookie, but a copy made earlier works until it expires. To revoke sessions, keep a session id in the state and check it on your server.
+- **Parallel requests:** the last response wins and replaces the whole state. Keep unrelated state under separate keys.
+- **Streaming:** changes made after the response has started are not saved.
+- **JSON only:** a `Date` comes back as a string on the next request.
 
 ## Roadmap
 
