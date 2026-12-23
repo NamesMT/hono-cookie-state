@@ -39,7 +39,7 @@ pnpm run prerelease       # alias of `pnpm run check`
   middleware factory. `source` points here; `exports` / `main` / `types` point at `dist/`.
 - `src/internal/` — inlined from h3: `iron-crypto.ts` (`seal` / `unseal` / `defaults`) and
   `encoding.ts` (base64url helpers).
-- `test/index.test.ts` — three tests (round trip, custom `cookieKey`, default cookie name), importing through the `#src/index.js` alias.
+- `test/` — `index.test.ts` (round trip, `cookieKey`, secret validation) and `state.test.ts` (everything else), importing through the `#src/index.js` alias.
 - `scripts/` — `check-release-version.mjs` and `release-notes.mjs`, used only by `release`.
 - `.github/workflows/` — `quickcheck` (lint + types) and `test-and-codecov` (coverage) are
   `workflow_dispatch`-only; `typedoc` publishes Pages docs on push to `main`; `release` is manual.
@@ -106,6 +106,7 @@ Node 24 where CI runs 22. One-time trusted-publisher setup is in the README.
   `dist/` do not count.
 - `@namesmt/utils` is a devDependency but tsdown bundles its helpers into `dist/index.mjs`, so the
   published package has no runtime dependency on it — check the bundle before changing that.
-- `autoRefreshSession` refreshes when the seal is within 16 minutes of `metadata.exp` (`unix() + 960`), and the cookie is only re-set when `refreshSession` is set or `data` deep-differs from its snapshot.
+- `autoRefreshSession` refreshes when the seal is within 16 minutes of `metadata.exp` (`unix() + 960`), or was sealed with an older secret. The cookie is only re-set when `refreshSession` is set or `data`, as JSON, differs from its snapshot.
+- The sealed payload is `{ metadata, data, cookie }`. `cookie` is the full cookie name and is absent in cookies from 0.2.0 and older; those must stay readable.
 - An omitted `secret` resolves from `COOKIE_STATE_SECRET` on each request. Missing or short secrets fail before the handler runs.
 - `repository.url` must keep the canonical `NamesMT` casing — with `--provenance`, npm fails the publish when the URL owner does not match the GitHub owner.
