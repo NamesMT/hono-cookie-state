@@ -32,3 +32,26 @@ describe('cookie prefix', () => {
     expect(second.data).toEqual({ count: 1 })
   })
 })
+
+describe('initial data', () => {
+  it('does not leak one visitor\'s changes into another through a shared initData object', async () => {
+    const shared = { visits: 0, cart: { items: [] as string[] } }
+    const options: Options = { initData: () => shared }
+    const first = await visit(options, undefined, (d) => {
+      d.visits++
+      d.cart.items.push('secret item')
+    })
+    const second = await visit(options)
+    expect(second.data).toEqual({ visits: 0, cart: { items: [] } })
+
+    // Nested defaults are still shared after merging with a returning visitor's cookie
+    await visit({ initData: () => ({ ...shared, added: shared.cart }) }, first.cookie, d => d.added.items.push('x'))
+    expect(shared).toEqual({ visits: 0, cart: { items: [] } })
+  })
+
+  it('keeps non-plain values from initData usable', async () => {
+    const at = new Date(0)
+    const { data } = await visit({ initData: () => ({ at, list: [new Map([[1, 2]])] }) })
+    expect(data).toEqual({ at, list: [new Map([[1, 2]])] })
+  })
+})
