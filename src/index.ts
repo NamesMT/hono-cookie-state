@@ -17,6 +17,11 @@ function clonePlain<V>(value: V): V {
     : value
 }
 
+/** Returns the value as the cookie would give it back: JSON drops `undefined`, stringifies dates, etc. */
+function toStored<V>(value: V): V {
+  return JSON.parse(JSON.stringify({ value })).value
+}
+
 export class CookieState<T extends Record<string, any>> {
   public metadata: Record<string, any> = {}
 
@@ -30,7 +35,7 @@ export class CookieState<T extends Record<string, any>> {
       this.metadata = metadata
 
     this.data = data
-    this.dataSnapshot = JSON.parse(JSON.stringify(data))
+    this.dataSnapshot = toStored(data)
   }
 }
 
@@ -100,7 +105,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
     await next()
 
-    if (CSI.refreshSession || !isDeepEqual(CSI.data, CSI.dataSnapshot)) {
+    if (CSI.refreshSession || !isDeepEqual(toStored(CSI.data), CSI.dataSnapshot)) {
       CSI.metadata.exp = cookieOptions?.maxAge ? unix() + cookieOptions.maxAge : undefined
 
       setCookie(
