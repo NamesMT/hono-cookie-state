@@ -17,6 +17,9 @@ function clonePlain<V>(value: V): V {
     : value
 }
 
+/** Browsers ignore a cookie whose name and value together exceed this many bytes. */
+const MAX_COOKIE_SIZE = 4096
+
 const COOKIE_PREFIXES = { none: '', secure: '__Secure-', host: '__Host-' } as const
 
 interface SealedState<T> {
@@ -159,20 +162,20 @@ export function createCookieState<T extends Record<string, any>, K extends strin
     if (CSI.refreshSession || !isDeepEqual(toStored(CSI.data), CSI.dataSnapshot)) {
       CSI.metadata.exp = cookieOptions?.maxAge ? unix() + cookieOptions.maxAge : undefined
 
-      setCookie(
-        c,
-        cookieName,
-        await seal(
-          {
-            metadata: CSI.metadata,
-            data: CSI.data,
-            cookie: sentName,
-          },
-          secrets[0],
-          { ...sealDefaults, ttl: sealTtl(cookieOptions) },
-        ),
-        cookieOptions,
+      const sealed = await seal(
+        {
+          metadata: CSI.metadata,
+          data: CSI.data,
+          cookie: sentName,
+        },
+        secrets[0],
+        { ...sealDefaults, ttl: sealTtl(cookieOptions) },
       )
+      const size = sentName.length + sealed.length
+      if (size > MAX_COOKIE_SIZE)
+        console.warn(`[createCookieState] Cookie "${sentName}" is ${size} bytes. Browsers silently drop cookies over ${MAX_COOKIE_SIZE} bytes, so this update will be lost: store less in it`)
+
+      setCookie(c, cookieName, sealed, cookieOptions)
     }
   })
 }

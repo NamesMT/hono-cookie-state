@@ -185,3 +185,18 @@ describe('secret rotation', () => {
     expect((await visit({ secret })).res.status).toBe(500)
   })
 })
+
+describe('cookie size', () => {
+  it('warns when browsers would drop the cookie, without printing the state', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const small = await visit({}, undefined, d => void (d.text = 'x'.repeat(2700)))
+    expect(small.cookie!.length).toBeLessThanOrEqual(4096)
+    expect(warn).not.toHaveBeenCalled()
+
+    const large = await visit({}, undefined, d => void (d.text = 'x'.repeat(3000)))
+    expect(large.setCookie).toBeTruthy()
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls[0][0]).toMatch(/"state" is \d+ bytes/)
+    expect(warn.mock.calls[0][0]).not.toContain('xxx')
+  })
+})
