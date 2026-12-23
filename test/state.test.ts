@@ -56,6 +56,19 @@ describe('initial data', () => {
     expect(shared).toEqual({ visits: 0, cart: { items: [] } })
   })
 
+  it('copies shared dates, maps, sets and a top-level class instance', async () => {
+    class State { at = new Date(0); map = new Map([['a', { n: 1 }]]); set = new Set([1]) }
+    const shared = new State()
+    await visit({ initData: () => shared }, undefined, (d) => {
+      d.at.setTime(1)
+      d.map.get('a').n = 2
+      d.map.set('b', { n: 3 })
+      d.set.add(2)
+      d.user = 'A'
+    })
+    expect(shared).toEqual(new State())
+  })
+
   it('keeps non-plain values from initData usable', async () => {
     const at = new Date(0)
     const { data } = await visit({ initData: () => ({ at, list: [new Map([[1, 2]])] }) })
