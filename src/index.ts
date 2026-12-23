@@ -27,11 +27,22 @@ interface SealedState<T> {
 }
 
 /** Unseals a cookie value, rejecting one that was sealed for a different cookie. */
-async function openCookie<T>(sealed: string, secret: string, name: string): Promise<SealedState<T>> {
-  const state = await unseal(sealed, secret, sealDefaults) as SealedState<T>
-  if (state.cookie !== undefined && state.cookie !== name)
-    throw new Error('Sealed for another cookie')
-  return state
+async function openCookie<T>(sealed: string, secrets: readonly string[], name: string): Promise<SealedState<T> & { outdated: boolean }> {
+  let failure: unknown
+  for (const [index, secret] of secrets.entries()) {
+    let state: SealedState<T>
+    try {
+      state = await unseal(sealed, secret, sealDefaults) as SealedState<T>
+    }
+    catch (error) {
+      failure ??= error
+      continue
+    }
+    if (state.cookie !== undefined && state.cookie !== name)
+      throw new Error('Sealed for another cookie')
+    return { ...state, outdated: index > 0 }
+  }
+  throw failure
 }
 
 /** Returns the value as the cookie would give it back: JSON drops `undefined`, stringifies dates, etc. */
@@ -63,6 +74,8 @@ export class CookieState<T extends Record<string, any>> {
   }
 }
 
+export type CookieSecret = string | readonly string[]
+
 export interface CreateCookieStateParams<T extends Record<string, any>> {
   /**
    * Main key, used as Hono variable name and default cookie name
@@ -79,8 +92,11 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
   /**
    * Random cookie secret of at least 32 characters. If omitted, the middleware
    * reads COOKIE_STATE_SECRET from the runtime environment on each request.
+   *
+   * To rotate, pass a list with the new secret first: it seals every new cookie, the others are
+   * only used to read existing ones. Keep the old secret until its cookies have expired.
    */
-  secret?: string | ((env: Record<string, string | undefined>) => string)
+  secret?: CookieSecret | ((env: Record<string, string | undefined>) => CookieSecret)
 
   /**
    * The initial data of the CookieState instance
@@ -113,14 +129,15 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
   return createMiddleware(async (c, next) => {
     const envs = env(c) as Record<string, string | undefined>
-    const secretPwd = typeof secret === 'function' ? secret(envs) : secret ?? envs.COOKIE_STATE_SECRET
+    const resolvedSecret = typeof secret === 'function' ? secret(envs) : secret ?? envs.COOKIE_STATE_SECRET
+    const secrets = Array.isArray(resolvedSecret) ? resolvedSecret : [resolvedSecret]
     const minimum = Math.max(sealDefaults.encryption.minPasswordlength, sealDefaults.integrity.minPasswordlength)
-    if (typeof secretPwd !== 'string' || secretPwd.length < minimum)
+    if (!secrets.length || secrets.some(value => typeof value !== 'string' || value.length < minimum))
       throw new Error(`[createCookieState] Set secret or COOKIE_STATE_SECRET to a random string of at least ${minimum} characters`)
 
     const pDCookie = getCookie(c, cookieName, cookieOptions?.prefix)
     const pD = pDCookie
-      ? await openCookie<T>(pDCookie, secretPwd, sentName).catch(async (error): Promise<SealedState<T>> => {
+      ? await openCookie<T>(pDCookie, secrets, sentName).catch(async (error): Promise<SealedState<T> & { outdated?: boolean }> => {
           await onUnsealError?.(error, c)
           return {}
         })
@@ -133,8 +150,8 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
     c.set(key, CSI)
 
-    // Set refreshSession flag if nearly expired (16 minutes)
-    if (autoRefreshSession && CSI.metadata.exp && ((unix() + 960) > CSI.metadata.exp))
+    // Set refreshSession flag if nearly expired (16 minutes) or sealed with an older secret
+    if (autoRefreshSession && (pD?.outdated || (CSI.metadata.exp && ((unix() + 960) > CSI.metadata.exp))))
       CSI.refreshSession = true
 
     await next()
@@ -151,7 +168,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
             data: CSI.data,
             cookie: sentName,
           },
-          secretPwd,
+          secrets[0],
           { ...sealDefaults, ttl: sealTtl(cookieOptions) },
         ),
         cookieOptions,
