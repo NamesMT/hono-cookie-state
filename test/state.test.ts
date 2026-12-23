@@ -2,6 +2,7 @@ import type { CreateCookieStateParams } from '#src/index.js'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCookieState } from '#src/index.js'
+import { seal, defaults as sealDefaults } from '#src/internal/iron-crypto.js'
 
 const SECRET = 'a-very-long-secret-string-for-cookie-state-testing-1234567890'
 
@@ -101,5 +102,24 @@ describe('expiry', () => {
     const { cookie } = await visit(options, undefined, d => void (d.user = 'a'))
     vi.setSystemTime(Date.now() + 3600_000)
     expect((await visit(options, cookie)).data).toEqual({ user: 'a' })
+  })
+})
+
+describe('cookie name binding', () => {
+  it('ignores a value copied from another cookie sealed with the same secret', async () => {
+    const prefs = await visit({ cookieKey: 'prefs' }, undefined, d => void (d.role = 'admin'))
+    expect((await visit({ cookieKey: 'prefs' }, prefs.cookie)).data).toEqual({ role: 'admin' })
+    expect((await visit({ cookieKey: 'auth' }, prefs.cookie!.replace('prefs=', 'auth='))).data).toEqual({})
+  })
+
+  it('treats the prefix as part of the name', async () => {
+    const plain = await visit({}, undefined, d => void (d.role = 'admin'))
+    const hostOnly: Options = { cookieOptions: { prefix: 'host', secure: true, path: '/' } }
+    expect((await visit(hostOnly, `__Host-${plain.cookie}`)).data).toEqual({})
+  })
+
+  it('accepts cookies written before names were recorded, whatever their metadata holds', async () => {
+    const old = await seal({ metadata: { name: 'mine' }, data: { user: 'a' } }, SECRET, sealDefaults)
+    expect((await visit({}, `state=${old}`)).data).toEqual({ user: 'a' })
   })
 })

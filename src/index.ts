@@ -17,6 +17,23 @@ function clonePlain<V>(value: V): V {
     : value
 }
 
+const COOKIE_PREFIXES = { none: '', secure: '__Secure-', host: '__Host-' } as const
+
+interface SealedState<T> {
+  data?: T
+  metadata?: Record<string, any>
+  /** Full name of the cookie this was sealed for. Absent in cookies written by 0.2.0 and older. */
+  cookie?: string
+}
+
+/** Unseals a cookie value, rejecting one that was sealed for a different cookie. */
+async function openCookie<T>(sealed: string, secret: string, name: string): Promise<SealedState<T>> {
+  const state = await unseal(sealed, secret, sealDefaults) as SealedState<T>
+  if (state.cookie !== undefined && state.cookie !== name)
+    throw new Error('Sealed for another cookie')
+  return state
+}
+
 /** Returns the value as the cookie would give it back: JSON drops `undefined`, stringifies dates, etc. */
 function toStored<V>(value: V): V {
   return JSON.parse(JSON.stringify({ value })).value
@@ -86,6 +103,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 }> {
   // The context variable stays keyed by `key`, the cookie name may differ
   const cookieName = cookieKey ?? key
+  const sentName = COOKIE_PREFIXES[cookieOptions?.prefix ?? 'none'] + cookieName
 
   return createMiddleware(async (c, next) => {
     const envs = env(c) as Record<string, string | undefined>
@@ -96,12 +114,12 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
     const pDCookie = getCookie(c, cookieName, cookieOptions?.prefix)
     const pD = pDCookie
-      ? await unseal(pDCookie, secretPwd, sealDefaults).catch(() => ({})) as { data?: T, metadata?: Record<string, any> }
+      ? await openCookie<T>(pDCookie, secretPwd, sentName).catch((): SealedState<T> => ({}))
       : null
 
     const iData = initData ? clonePlain(await initData(c)) : {} as T
     const CSI = new CookieState<T>(pD
-      ? { ...pD, data: { ...iData, ...pD.data } }
+      ? { metadata: pD.metadata, data: { ...iData, ...pD.data } }
       : { data: iData })
 
     c.set(key, CSI)
@@ -122,6 +140,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
           {
             metadata: CSI.metadata,
             data: CSI.data,
+            cookie: sentName,
           },
           secretPwd,
           { ...sealDefaults, ttl: sealTtl(cookieOptions) },
