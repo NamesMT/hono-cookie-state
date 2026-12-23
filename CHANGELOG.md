@@ -1,6 +1,41 @@
 # Changelog
 
 
+## v0.2.1
+
+[compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.2.0...v0.2.1)
+
+### 🚀 Enhancements
+
+- Report rejected cookies through onUnsealError ([dad87ba](https://github.com/NamesMT/hono-cookie-state/commit/dad87ba))
+- Accept several secrets so they can be rotated ([04affe4](https://github.com/NamesMT/hono-cookie-state/commit/04affe4))
+
+### 🩹 Fixes
+
+- Read cookies back under their configured prefix ([781efc1](https://github.com/NamesMT/hono-cookie-state/commit/781efc1))
+- Copy initData so state cannot leak between visitors ([eaa68f9](https://github.com/NamesMT/hono-cookie-state/commit/eaa68f9))
+- Do not rewrite the cookie when only non-JSON values differ ([94eab7a](https://github.com/NamesMT/hono-cookie-state/commit/94eab7a))
+- Expire the sealed value with cookieOptions.expires ([6a026a5](https://github.com/NamesMT/hono-cookie-state/commit/6a026a5))
+- Reject a cookie value sealed for another cookie name ([208d99a](https://github.com/NamesMT/hono-cookie-state/commit/208d99a))
+- Warn when the cookie is too large for browsers to keep ([f579094](https://github.com/NamesMT/hono-cookie-state/commit/f579094))
+- Copy dates, maps, sets and class instances returned by initData ([6cf4f95](https://github.com/NamesMT/hono-cookie-state/commit/6cf4f95))
+
+### 📖 Documentation
+
+- Restore the copyright notices of the inlined crypto ([5fa2e1c](https://github.com/NamesMT/hono-cookie-state/commit/5fa2e1c))
+- Explain secret rotation, rejected cookies and cookie limits ([3793890](https://github.com/NamesMT/hono-cookie-state/commit/3793890))
+- Correct the secret rotation sample and remove outdated notes ([15e6a1b](https://github.com/NamesMT/hono-cookie-state/commit/15e6a1b))
+
+### 🤖 CI
+
+- Check npm provenance metadata and support guarded publish-only retries ([f14398d](https://github.com/NamesMT/hono-cookie-state/commit/f14398d))
+- Run release checks on pull requests and main with read-only permissions ([549a0b9](https://github.com/NamesMT/hono-cookie-state/commit/549a0b9))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+
 ## v0.2.0
 
 [compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.1.10...v0.2.0)
