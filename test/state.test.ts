@@ -55,3 +55,27 @@ describe('initial data', () => {
     expect(data).toEqual({ at, list: [new Map([[1, 2]])] })
   })
 })
+
+describe('change detection', () => {
+  it.each([
+    ['undefined', () => ({ name: undefined })],
+    ['NaN', () => ({ ratio: Number.NaN })],
+    ['a Date', () => ({ at: new Date(0) })],
+    ['a Map', () => ({ map: new Map() })],
+  ])('does not rewrite the cookie for unchanged state holding %s', async (_, initData) => {
+    expect((await visit({ initData })).setCookie).toBeNull()
+  })
+
+  it('still saves state replaced with undefined', async () => {
+    const { cookie } = await visit({}, undefined, d => void (d.count = 1))
+    const app = new Hono()
+      .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET }))
+      .get('/', (c) => {
+        c.var.state.data = undefined as any
+        return c.text('ok')
+      })
+    const cleared = await app.request('/', { headers: { cookie: cookie! } })
+    expect(cleared.status).toBe(200)
+    expect((await visit({}, cleared.headers.get('set-cookie')!.split(';')[0])).data).toEqual({})
+  })
+})
