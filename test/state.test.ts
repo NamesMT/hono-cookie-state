@@ -5,6 +5,7 @@ import { createCookieState } from '#src/index.js'
 import { seal, defaults as sealDefaults } from '#src/internal/iron-crypto.js'
 
 const SECRET = 'a-very-long-secret-string-for-cookie-state-testing-1234567890'
+const OTHER_SECRET = 'another-long-secret-string-for-cookie-state-tests-0987654321'
 
 type Data = Record<string, any>
 type Options = Partial<Omit<CreateCookieStateParams<Data>, 'key'>>
@@ -150,5 +151,37 @@ describe('onUnsealError', () => {
     ])
     expect(last.res.status).toBe(200)
     expect(last.data).toEqual({})
+  })
+})
+
+describe('secret rotation', () => {
+  it('reads cookies sealed with an older secret and moves them to the first one', async () => {
+    const old = await visit({ secret: OTHER_SECRET }, undefined, d => void (d.user = 'a'))
+    const rotated = await visit({ secret: [SECRET, OTHER_SECRET] }, old.cookie)
+    expect(rotated.data).toEqual({ user: 'a' })
+
+    // The re-sealed cookie outlives the old secret
+    expect((await visit({ secret: () => [SECRET] }, rotated.cookie)).data).toEqual({ user: 'a' })
+    // and is not rewritten again
+    expect((await visit({ secret: [SECRET, OTHER_SECRET] }, rotated.cookie)).setCookie).toBeNull()
+  })
+
+  it('leaves the cookie alone when autoRefreshSession is off', async () => {
+    const old = await visit({ secret: OTHER_SECRET }, undefined, d => void (d.user = 'a'))
+    const read = await visit({ secret: [SECRET, OTHER_SECRET], autoRefreshSession: false }, old.cookie)
+    expect(read.data).toEqual({ user: 'a' })
+    expect(read.setCookie).toBeNull()
+  })
+
+  it('names the real reason when an older secret opens a cookie meant for another name', async () => {
+    const prefs = await visit({ secret: OTHER_SECRET, cookieKey: 'prefs' }, undefined, d => void (d.role = 'admin'))
+    const onUnsealError = vi.fn()
+    await visit({ secret: [SECRET, OTHER_SECRET], onUnsealError }, prefs.cookie!.replace('prefs=', 'state='))
+    expect(onUnsealError.mock.calls[0][0].message).toBe('Sealed for another cookie')
+  })
+
+  it.each([[[]], [[SECRET, 'too short']]])('rejects an unusable list of secrets (%#)', async (secret) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await visit({ secret })).res.status).toBe(500)
   })
 })
