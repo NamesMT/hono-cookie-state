@@ -72,6 +72,23 @@ function toStored<V>(value: V): V {
   return JSON.parse(JSON.stringify({ value })).value
 }
 
+const LOOPBACK_HOST = /^(?:(?:.+\.)?localhost|127\..+|\[::1\])$/
+const HTTPS = /https/i
+
+/**
+ * Whether a browser is using plain HTTP, where it ignores `Secure` cookies. The URL alone cannot tell:
+ * behind a proxy that handles HTTPS it is `http:` too. Browsers send `Sec-Fetch-*` only to secure
+ * origins, so a browser request without it is the evidence.
+ */
+function isPlainHttp(c: Context): boolean {
+  const { protocol, hostname } = new URL(c.req.url)
+  return protocol === 'http:'
+    && !LOOPBACK_HOST.test(hostname)
+    && !HTTPS.test(`${c.req.header('x-forwarded-proto')} ${c.req.header('forwarded')}`)
+    && !c.req.header('sec-fetch-mode')
+    && (c.req.header('upgrade-insecure-requests') === '1' || !!c.req.header('origin')?.startsWith('http:'))
+}
+
 export class CookieState<T extends Record<string, any>> {
   public metadata: Record<string, any> = {}
 
@@ -168,6 +185,14 @@ export function createCookieState<T extends Record<string, any>, K extends strin
   // At least 16 minutes, so short sessions do not end between two visits
   const renewBefore = lifetime && Math.max(16 * 60, lifetime / 2)
 
+  const warned = new Set<string>()
+  /** Logs each problem once per middleware, as it would repeat on every request. */
+  function warnOnce(message: string): void {
+    if (!warned.has(message))
+      console.warn(message)
+    warned.add(message)
+  }
+
   return createMiddleware(async (c, next) => {
     const envs = env(c) as Record<string, string | undefined>
     const resolvedSecret = typeof secret === 'function' ? secret(envs) : secret ?? envs.COOKIE_STATE_SECRET
@@ -219,6 +244,9 @@ export function createCookieState<T extends Record<string, any>, K extends strin
     const size = sentName.length + sealed.length
     if (size > MAX_COOKIE_SIZE)
       console.warn(`[createCookieState] Cookie "${sentName}" is ${size} bytes. Browsers silently drop cookies over ${MAX_COOKIE_SIZE} bytes, so this update will be lost: store less in it`)
+
+    if ((cookieOptions.secure || cookieOptions.prefix) && isPlainHttp(c))
+      warnOnce(`[createCookieState] Cookie "${sentName}" is Secure, but the site is used over plain HTTP. Browsers drop it, so state is not kept. Use HTTPS, or set cookieOptions.secure to false`)
 
     setCookie(c, cookieName, sealed, cookieOptions)
   })
