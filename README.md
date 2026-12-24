@@ -104,7 +104,7 @@ A visitor gets a cookie only once `state.data` changes. Until then `initData` ru
 
 Your `cookieOptions` replace these one by one.
 
-Browsers drop a `secure` cookie on plain HTTP, so state would never be kept. `http://localhost` works in Chrome, Firefox and Safari 27. For older Safari, set `secure: false` in development.
+Browsers drop a `secure` cookie on plain HTTP, so state would never be kept. The middleware logs one warning when it sees a browser do this. `http://localhost` works in Chrome, Firefox and Safari 27. For older Safari, set `secure: false` in development.
 
 ### How long state lasts
 

@@ -300,3 +300,51 @@ describe('default cookie options', () => {
     expect((await visit(options, first.cookie)).setCookie).toBeNull()
   })
 })
+
+describe('secure cookies over plain HTTP', () => {
+  const change = (data: Data) => void (data.user = 'a')
+  const page = { 'upgrade-insecure-requests': '1' }
+
+  it.each([
+    ['a page', { url: 'http://192.168.1.5:3000/', headers: page }],
+    ['a form post or script', { url: 'http://nas.lan/', headers: { origin: 'http://nas.lan' } }],
+    ['a proxy that reports HTTP', { url: 'http://app:3000/', headers: { ...page, 'x-forwarded-proto': 'http' } }],
+  ])('warns once for %s, without request data', async (_, request) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const app = new Hono()
+      .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET }))
+      .get('/*', (c) => {
+        change(c.var.state.data)
+        return c.text('ok')
+      })
+    await app.request(`${request.url}private?token=1`, request)
+    await app.request(request.url, request)
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls[0][0]).toContain('Cookie "state" is Secure')
+    expect(warn.mock.calls[0][0]).not.toMatch(/private|token|192|nas|app/)
+  })
+
+  it.each([
+    ['HTTPS', { url: 'https://example.com/', headers: page }],
+    ['localhost', { url: 'http://localhost:3000/', headers: page }],
+    ['a localhost subdomain', { url: 'http://app.localhost/', headers: page }],
+    ['127.0.0.1', { url: 'http://127.0.0.1/', headers: page }],
+    ['[::1]', { url: 'http://[::1]:3000/', headers: page }],
+    ['a proxy that reports HTTPS', { url: 'http://app:3000/', headers: { ...page, 'x-forwarded-proto': 'https' } }],
+    ['a proxy using Forwarded', { url: 'http://app:3000/', headers: { ...page, forwarded: 'for=1.2.3.4;proto=https' } }],
+    ['a proxy that reports nothing', { url: 'http://app:3000/', headers: { ...page, 'sec-fetch-mode': 'navigate' } }],
+    ['a client that is not a browser', { url: 'http://app:3000/' }],
+  ])('does not warn for %s', async (_, request) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect((await visit({}, undefined, change, request)).setCookie).toContain('Secure')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('does not warn when secure is off, or when nothing is written', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const request = { url: 'http://nas.lan/', headers: page }
+    await visit({ cookieOptions: { secure: false } }, undefined, change, request)
+    await visit({}, undefined, undefined, request)
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
