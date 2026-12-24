@@ -1,6 +1,29 @@
 # Changelog
 
 
+## v0.2.2
+
+[compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.2.1...v0.2.2)
+
+### 🩹 Fixes
+
+- **deps:** Update pnpm to 12.30.1 ([82f7c4d](https://github.com/NamesMT/hono-cookie-state/commit/82f7c4d))
+- Wait a day before installing new dependency versions ([055d3eb](https://github.com/NamesMT/hono-cookie-state/commit/055d3eb))
+- Renew the session once half its lifetime has passed ([2b8532f](https://github.com/NamesMT/hono-cookie-state/commit/2b8532f))
+
+### 📖 Documentation
+
+- Say when renewals can keep or restore a session ([36bd23f](https://github.com/NamesMT/hono-cookie-state/commit/36bd23f))
+
+### 🤖 CI
+
+- Run release tools from the lockfile and pin actions ([6374216](https://github.com/NamesMT/hono-cookie-state/commit/6374216))
+- Pin the actions of the other workflows ([610a9ab](https://github.com/NamesMT/hono-cookie-state/commit/610a9ab))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v0.2.1
 
 [compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.2.0...v0.2.1)
