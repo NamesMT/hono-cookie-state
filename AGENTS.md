@@ -104,7 +104,7 @@ on Node 24, and only `test-and-codecov` uses 22. One-time trusted-publisher setu
   `dist/` do not count.
 - `@namesmt/utils` is a devDependency but tsdown bundles its helpers into `dist/index.mjs`, so the
   published package has no runtime dependency on it — check the bundle before changing that.
-- `autoRefreshSession` refreshes when the seal is within 16 minutes of `metadata.exp` (`unix() + 960`), or was sealed with an older secret. The cookie is only re-set when `refreshSession` is set or `data`, as JSON, differs from its snapshot.
+- `autoRefreshSession` refreshes when less than half of `maxAge`, or less than 16 minutes, is left until `metadata.exp`, or the cookie was sealed with an older secret. The cookie is only re-set when `refreshSession` is set or `data`, as JSON, differs from its snapshot.
 - The sealed payload is `{ metadata, data, cookie }`. `cookie` is the full cookie name and is absent in cookies from 0.2.0 and older; those must stay readable.
 - An omitted `secret` resolves from `COOKIE_STATE_SECRET` on each request. Missing or short secrets fail before the handler runs.
 - `repository.url` must keep the canonical `NamesMT` casing — with `--provenance`, npm fails the publish when the URL owner does not match the GitHub owner.
