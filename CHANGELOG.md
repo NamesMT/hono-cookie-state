@@ -1,6 +1,35 @@
 # Changelog
 
 
+## v0.3.0
+
+[compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.2.2...v0.3.0)
+
+### 🚀 Enhancements
+
+- ⚠️  Default to HttpOnly, Secure, SameSite=Lax and a 14 day limit on saved state ([19b1922](https://github.com/NamesMT/hono-cookie-state/commit/19b1922))
+- Warn when a Secure cookie cannot work over plain HTTP ([576e569](https://github.com/NamesMT/hono-cookie-state/commit/576e569))
+
+### 🩹 Fixes
+
+- ⚠️  Fail the request when a state change does not fit in the cookie ([3cadcf4](https://github.com/NamesMT/hono-cookie-state/commit/3cadcf4))
+- ⚠️  Support Hono 4.3 and 5 only, and test both ([9d66585](https://github.com/NamesMT/hono-cookie-state/commit/9d66585))
+- Report the size error for fetched and redirect responses ([04b517c](https://github.com/NamesMT/hono-cookie-state/commit/04b517c))
+
+### 📖 Documentation
+
+- Complete the 0.3 update notes ([bb196b4](https://github.com/NamesMT/hono-cookie-state/commit/bb196b4))
+
+#### ⚠️ Breaking Changes
+
+- ⚠️  Default to HttpOnly, Secure, SameSite=Lax and a 14 day limit on saved state ([19b1922](https://github.com/NamesMT/hono-cookie-state/commit/19b1922))
+- ⚠️  Fail the request when a state change does not fit in the cookie ([3cadcf4](https://github.com/NamesMT/hono-cookie-state/commit/3cadcf4))
+- ⚠️  Support Hono 4.3 and 5 only, and test both ([9d66585](https://github.com/NamesMT/hono-cookie-state/commit/9d66585))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v0.2.2
 
 [compare changes](https://github.com/NamesMT/hono-cookie-state/compare/v0.2.1...v0.2.2)
