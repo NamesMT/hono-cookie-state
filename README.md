@@ -96,7 +96,7 @@ Set `httpOnly`, `secure`, `sameSite` and `maxAge` yourself, as above: without `c
 
 ### How long state lasts
 
-State is lost when a visitor stays away for `maxAge`. A visit after half of `maxAge`, or within the last 16 minutes, renews the cookie for another full `maxAge`. A visitor who returns at least every half `maxAge` therefore keeps their state.
+State is always lost when a visitor stays away for `maxAge`, and can be lost after half of it. A visit after half of `maxAge`, or within the last 16 minutes, renews the cookie for another full `maxAge`. A visitor who returns at least every half `maxAge` therefore keeps their state.
 
 Set `autoRefreshSession: false` to end a session `maxAge` after its last change, even for active visitors. A cookie with a fixed `expires` date or no `maxAge` is never renewed.
 
@@ -128,8 +128,8 @@ createCookieState({
 
 - **Size:** browsers silently drop a cookie over 4,096 bytes (name and value), which is about 2,800 characters of JSON. The middleware logs a warning when that happens.
 - **Class instances:** create them inside `initData`. An instance defined outside it is shared between visitors.
-- **Logout:** clearing `state.data` replaces the browser’s cookie, but a copy made earlier works until it expires. To revoke sessions, keep a session id in the state and check it on your server.
-- **Parallel requests:** the last response wins and replaces the whole state, even if it only renewed the cookie. Keep unrelated state under separate keys.
+- **Logout:** clearing `state.data` replaces the browser’s cookie, but a copy made earlier still works, and its visits can keep renewing it. To revoke sessions, keep a session id in the state and check it on your server.
+- **Parallel requests:** the last response wins and replaces the whole state, even if it only renewed the cookie. A slow request can so undo a logout that finished during it. Keep unrelated state under separate keys.
 - **Streaming:** changes made after the response has started are not saved.
 - **JSON only:** a `Date` comes back as a string on the next request.
 
