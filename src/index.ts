@@ -29,6 +29,9 @@ function copyFields<V extends object>(value: V): V {
 /** Browsers ignore a cookie whose name and value together exceed this many bytes. */
 const MAX_COOKIE_SIZE = 4096
 
+/** Seconds a sealed value stays valid when neither `maxAge` nor `expires` is set. */
+const DEFAULT_LIFETIME = 14 * 24 * 60 * 60
+
 const COOKIE_PREFIXES = { none: '', secure: '__Secure-', host: '__Host-' } as const
 
 interface SealedState<T> {
@@ -38,8 +41,15 @@ interface SealedState<T> {
   cookie?: string
 }
 
+interface OpenedState<T> extends SealedState<T> {
+  /** Sealed with an older secret. */
+  outdated?: boolean
+  /** When the seal expires, in milliseconds. 0 means never, as in 0.2.x cookies without `maxAge`. */
+  expiresAt?: number
+}
+
 /** Unseals a cookie value, rejecting one that was sealed for a different cookie. */
-async function openCookie<T>(sealed: string, secrets: readonly string[], name: string): Promise<SealedState<T> & { outdated: boolean }> {
+async function openCookie<T>(sealed: string, secrets: readonly string[], name: string): Promise<OpenedState<T>> {
   let failure: unknown
   for (const [index, secret] of secrets.entries()) {
     let state: SealedState<T>
@@ -52,7 +62,7 @@ async function openCookie<T>(sealed: string, secrets: readonly string[], name: s
     }
     if (state.cookie !== undefined && state.cookie !== name)
       throw new Error('Sealed for another cookie')
-    return { ...state, outdated: index > 0 }
+    return { ...state, outdated: index > 0, expiresAt: Number(sealed.split('*')[5]) }
   }
   throw failure
 }
@@ -60,13 +70,6 @@ async function openCookie<T>(sealed: string, secrets: readonly string[], name: s
 /** Returns the value as the cookie would give it back: JSON drops `undefined`, stringifies dates, etc. */
 function toStored<V>(value: V): V {
   return JSON.parse(JSON.stringify({ value })).value
-}
-
-/** Lifetime of the seal in milliseconds, matching when the browser drops the cookie. 0 means no expiry. */
-function sealTtl({ maxAge, expires }: CookieOptions = {}): number {
-  if (maxAge)
-    return maxAge * 1000
-  return expires ? expires.getTime() - Date.now() : 0
 }
 
 export class CookieState<T extends Record<string, any>> {
@@ -115,20 +118,28 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
    *
    * NOTE: This function is run even if there is data from the previous cookie, data is shallow merged together.
    *
+   * It is saved only once state changes, so a random value differs on every request until then.
+   *
    * Create class instances inside this function: an instance defined outside it is shared between visitors.
    */
   initData?: (c: Context) => Awaitable<T>
 
   /**
-   * Whether a visit extends the cookie once half of `cookieOptions.maxAge` has passed, or less than
-   * 16 minutes are left. A cookie without `maxAge` has nothing to extend.
+   * Whether a visit renews the cookie once half of its lifetime has passed, or less than 16 minutes
+   * are left. The lifetime is `maxAge`, or 14 days without it. A fixed `expires` date is never extended.
    *
-   * Turn it off to end a session `maxAge` after its last change, however active the visitor is.
+   * Turn it off to end a session one lifetime after its last change, however active the visitor is.
    *
    * @default true
    */
   autoRefreshSession?: boolean
 
+  /**
+   * Merged over `httpOnly: true`, `secure: true`, `sameSite: 'Lax'` and `path: '/'`.
+   *
+   * `maxAge` or `expires` limits both the browser's cookie and the sealed value. Without them, the
+   * cookie lasts until the browser closes and the sealed value for 14 days.
+   */
   cookieOptions?: CookieOptions
 
   /**
@@ -137,15 +148,25 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
    */
   onUnsealError?: (error: Error, c: Context) => Awaitable<void>
 }
-export function createCookieState<T extends Record<string, any>, K extends string>({ key, cookieKey, secret, initData, autoRefreshSession = true, cookieOptions, onUnsealError }: CreateCookieStateParams<T> & { key: K }): MiddlewareHandler<{
+export function createCookieState<T extends Record<string, any>, K extends string>({ key, cookieKey, secret, initData, autoRefreshSession = true, cookieOptions: userOptions, onUnsealError }: CreateCookieStateParams<T> & { key: K }): MiddlewareHandler<{
   Variables: { [key in K]: CookieState<T> }
 }> {
+  const cookieOptions = {
+    ...userOptions,
+    httpOnly: userOptions?.httpOnly ?? true,
+    secure: userOptions?.secure ?? true,
+    sameSite: userOptions?.sameSite ?? 'Lax',
+    path: userOptions?.path ?? '/',
+  } as CookieOptions
+
   // The context variable stays keyed by `key`, the cookie name may differ
   const cookieName = cookieKey ?? key
-  const sentName = COOKIE_PREFIXES[cookieOptions?.prefix ?? 'none'] + cookieName
+  const sentName = COOKIE_PREFIXES[cookieOptions.prefix ?? 'none'] + cookieName
+  // Seconds each write is valid for, unless a fixed `expires` date decides
+  const lifetime = cookieOptions.maxAge || (cookieOptions.expires ? undefined : DEFAULT_LIFETIME)
   // Renew at half the lifetime, so regular visitors keep their state without a new cookie on every request.
   // At least 16 minutes, so short sessions do not end between two visits
-  const renewBefore = Math.max(16 * 60, (cookieOptions?.maxAge ?? 0) / 2)
+  const renewBefore = lifetime && Math.max(16 * 60, lifetime / 2)
 
   return createMiddleware(async (c, next) => {
     const envs = env(c) as Record<string, string | undefined>
@@ -155,9 +176,9 @@ export function createCookieState<T extends Record<string, any>, K extends strin
     if (!secrets.length || secrets.some(value => typeof value !== 'string' || value.length < minimum))
       throw new Error(`[createCookieState] Set secret or COOKIE_STATE_SECRET to a random string of at least ${minimum} characters`)
 
-    const pDCookie = getCookie(c, cookieName, cookieOptions?.prefix)
+    const pDCookie = getCookie(c, cookieName, cookieOptions.prefix)
     const pD = pDCookie
-      ? await openCookie<T>(pDCookie, secrets, sentName).catch(async (error): Promise<SealedState<T> & { outdated?: boolean }> => {
+      ? await openCookie<T>(pDCookie, secrets, sentName).catch(async (error): Promise<OpenedState<T>> => {
           await onUnsealError?.(error, c)
           return {}
         })
@@ -170,29 +191,35 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
     c.set(key, CSI)
 
-    // Set refreshSession flag if due for renewal or sealed with an older secret
-    if (autoRefreshSession && (pD?.outdated || (CSI.metadata.exp && unix() + renewBefore > CSI.metadata.exp)))
+    if (pD && (
+      // Give cookies from 0.2.x that never expire a limit, even without autoRefreshSession
+      pD.expiresAt === 0
+      || (autoRefreshSession && (pD.outdated || (renewBefore && pD.expiresAt && Date.now() + renewBefore * 1000 > pD.expiresAt)))
+    )) {
       CSI.refreshSession = true
+    }
 
     await next()
 
-    if (CSI.refreshSession || !isDeepEqual(toStored(CSI.data), CSI.dataSnapshot)) {
-      CSI.metadata.exp = cookieOptions?.maxAge ? unix() + cookieOptions.maxAge : undefined
+    const changed = !isDeepEqual(toStored(CSI.data), CSI.dataSnapshot)
+    if (!changed && !CSI.refreshSession)
+      return
 
-      const sealed = await seal(
-        {
-          metadata: CSI.metadata,
-          data: CSI.data,
-          cookie: sentName,
-        },
-        secrets[0],
-        { ...sealDefaults, ttl: sealTtl(cookieOptions) },
-      )
-      const size = sentName.length + sealed.length
-      if (size > MAX_COOKIE_SIZE)
-        console.warn(`[createCookieState] Cookie "${sentName}" is ${size} bytes. Browsers silently drop cookies over ${MAX_COOKIE_SIZE} bytes, so this update will be lost: store less in it`)
+    CSI.metadata.exp = lifetime && unix() + lifetime
+    const sealed = await seal(
+      {
+        metadata: CSI.metadata,
+        data: CSI.data,
+        cookie: sentName,
+      },
+      secrets[0],
+      { ...sealDefaults, ttl: lifetime ? lifetime * 1000 : cookieOptions.expires!.getTime() - Date.now() },
+    )
 
-      setCookie(c, cookieName, sealed, cookieOptions)
-    }
+    const size = sentName.length + sealed.length
+    if (size > MAX_COOKIE_SIZE)
+      console.warn(`[createCookieState] Cookie "${sentName}" is ${size} bytes. Browsers silently drop cookies over ${MAX_COOKIE_SIZE} bytes, so this update will be lost: store less in it`)
+
+    setCookie(c, cookieName, sealed, cookieOptions)
   })
 }

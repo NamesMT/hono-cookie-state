@@ -20,10 +20,12 @@
   * [Usage](#usage)
     * [Install package](#install-package)
     * [Import and use](#import-and-use)
+    * [Cookie defaults](#cookie-defaults)
     * [How long state lasts](#how-long-state-lasts)
     * [Rotate the secret](#rotate-the-secret)
     * [Know when a cookie is rejected](#know-when-a-cookie-is-rejected)
     * [Limits](#limits)
+    * [Update from 0.2 to 0.3](#update-from-02-to-03)
   * [Roadmap](#roadmap)
   * [Credits and Notes](#credits-and-notes)
   * [Releasing](#releasing)
@@ -71,10 +73,6 @@ const app = new Hono()
     key: 'hiWorld',
     cookieOptions: {
       maxAge: 90 * 60, // 90 mins
-      sameSite: 'Lax',
-      secure: true,
-      path: '/',
-      httpOnly: true,
     },
   }))
   // For simple inline usage, variable type is automatically populated to context chain
@@ -92,13 +90,29 @@ createCookieState<{ hello: string }, 'hiWorld'>({
 })
 ```
 
-Set `httpOnly`, `secure`, `sameSite` and `maxAge` yourself, as above: without `cookieOptions` the cookie has none of them, and its value never expires. Use `sameSite: 'None'` only if other sites must send the cookie.
+A visitor gets a cookie only once `state.data` changes. Until then `initData` runs again on every request, so a random value in it, such as an id, is different each time. To keep one, set it in a handler.
+
+### Cookie defaults
+
+| Option | Default | Change it when |
+| --- | --- | --- |
+| `httpOnly` | `true` | rarely: the value is encrypted, so scripts cannot use it |
+| `secure` | `true` | the site runs on plain HTTP: set `false` |
+| `sameSite` | `'Lax'` | other sites embed yours or send it a POST, such as a login or payment callback: set `'None'` |
+| `path` | `'/'` | only part of the site needs the state |
+| `maxAge` | not set | state should survive closing the browser |
+
+Your `cookieOptions` replace these one by one.
+
+Browsers drop a `secure` cookie on plain HTTP, so state would never be kept. `http://localhost` works in Chrome, Firefox and Safari 27. For older Safari, set `secure: false` in development.
 
 ### How long state lasts
 
-State is always lost when a visitor stays away for `maxAge`, and can be lost after half of it. A visit after half of `maxAge`, or within the last 16 minutes, renews the cookie for another full `maxAge`. A visitor who returns at least every half `maxAge` therefore keeps their state.
+The lifetime is `maxAge`, or 14 days if you do not set it. Without `maxAge`, the browser also drops the cookie when it closes.
 
-Set `autoRefreshSession: false` to end a session `maxAge` after its last change, even for active visitors. A cookie with a fixed `expires` date or no `maxAge` is never renewed.
+State is always lost when a visitor stays away for the whole lifetime, and can be lost after half of it. A visit after half of the lifetime, or within the last 16 minutes, renews the cookie for another full lifetime. A visitor who returns at least every half lifetime therefore keeps their state.
+
+Set `autoRefreshSession: false` to end a session one lifetime after its last change, even for active visitors. A fixed `expires` date replaces the lifetime and is never extended.
 
 ### Rotate the secret
 
@@ -111,7 +125,7 @@ createCookieState({
 })
 ```
 
-Remove the old secret after your cookies’ `maxAge` has passed.
+Remove the old secret after one [lifetime](#how-long-state-lasts) has passed.
 
 ### Know when a cookie is rejected
 
@@ -132,6 +146,15 @@ createCookieState({
 - **Parallel requests:** the last response wins and replaces the whole state, even if it only renewed the cookie. A slow request can so undo a logout that finished during it. Keep unrelated state under separate keys.
 - **Streaming:** changes made after the response has started are not saved.
 - **JSON only:** a `Date` comes back as a string on the next request.
+
+### Update from 0.2 to 0.3
+
+Visitors keep their state, unless one of the first two points applies to your site.
+
+1. **Plain HTTP:** if you do not set `secure` and the site is not on HTTPS or localhost, set `secure: false`.
+2. **Embedded sites and callbacks:** if you do not set `sameSite` and other sites embed yours or send it a POST, set `sameSite: 'None'`.
+3. **Scripts:** if page scripts look for the cookie or delete it, do that on the server instead, or set `httpOnly: false`.
+4. **Cookies that never expire:** without `maxAge` or `expires`, 0.2 wrote values that stay valid forever. Each is replaced on the visitor’s next request, but a copy made earlier still works. To end those too, [rotate the secret](#rotate-the-secret).
 
 ## Roadmap
 
