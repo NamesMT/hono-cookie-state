@@ -32,3 +32,5 @@ jobs:
       - run: pnpm run check
       - name: Build and pack for npm
         run: npm pack --pack-destination "$RUNNER_TEMP" --silent
+      - name: Test on the oldest supported Hono
+        run: pnpm add -D hono@4.3.0 && pnpm exec vitest run

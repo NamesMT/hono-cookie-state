@@ -59,7 +59,7 @@
     "prepack": "pnpm run build 1>&2"
   },
   "peerDependencies": {
-    "hono": ">=4.3.0"
+    "hono": "^4.3.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {
     "hono": {
