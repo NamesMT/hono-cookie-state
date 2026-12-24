@@ -104,11 +104,11 @@ A visitor gets a cookie only once `state.data` changes. Until then `initData` ru
 
 Your `cookieOptions` replace these one by one.
 
-Browsers drop a `secure` cookie on plain HTTP, so state would never be kept. The middleware logs one warning when it sees a browser do this. `http://localhost` works in Chrome, Firefox and Safari 27. For older Safari, set `secure: false` in development.
+Browsers drop a `secure` cookie on plain HTTP, so state would never be kept. The middleware logs one warning when it sees a browser do this. Ignore it if your site is on HTTPS: a browser that does not send `Sec-Fetch-*` headers, such as Safari before 16.4, can cause it behind a proxy that does not send `X-Forwarded-Proto`. `http://localhost` works in Chrome, Firefox and Safari 27. For older Safari, set `secure: false` in development.
 
 ### How long state lasts
 
-The lifetime is `maxAge`, or 14 days if you do not set it. Without `maxAge`, the browser also drops the cookie when it closes.
+The lifetime is `maxAge`, or 14 days if you do not set it: with the default options, state ends after 14 days without a visit. Without `maxAge`, the browser also drops the cookie when it closes.
 
 State is always lost when a visitor stays away for the whole lifetime, and can be lost after half of it. A visit after half of the lifetime, or within the last 16 minutes, renews the cookie for another full lifetime. A visitor who returns at least every half lifetime therefore keeps their state.
 
@@ -149,11 +149,11 @@ createCookieState({
 
 ### Update from 0.2 to 0.3
 
-Visitors keep their state, unless one of the first two points applies to your site.
+Visitors keep their state at the update, unless one of the first two points applies to your site. With the default options, it now ends after 14 days without a visit, or from 7 days if the last visit [did not renew the cookie](#how-long-state-lasts). Set `maxAge` for another lifetime.
 
 1. **Plain HTTP:** if you do not set `secure` and the site is not on HTTPS or localhost, set `secure: false`.
 2. **Embedded sites and callbacks:** if you do not set `sameSite` and other sites embed yours or send it a POST, set `sameSite: 'None'`.
-3. **Large state:** if your logs show the 0.2 warning about cookies over 4,096 bytes, store less first. Those requests now fail.
+3. **Large state:** if your logs show the 0.2 warning about cookies over 4,096 bytes, store less first. Those requests now fail. Without `maxAge` or `expires`, cookies also grow by up to 35 bytes for the new expiry, so changes that make one larger than about 4,060 bytes can fail without an earlier warning.
 4. **Scripts:** if page scripts look for the cookie or delete it, do that on the server instead, or set `httpOnly: false`.
 5. **Cookies that never expire:** without `maxAge` or `expires`, 0.2 wrote values that stay valid forever. Each is replaced on the visitor’s next request, but a copy made earlier still works. To end those too, [rotate the secret](#rotate-the-secret).
 
