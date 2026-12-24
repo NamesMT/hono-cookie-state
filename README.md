@@ -140,7 +140,7 @@ createCookieState({
 
 ### Limits
 
-- **Size:** browsers silently drop a cookie over 4,096 bytes (name and value), which is about 2,800 characters of JSON. The middleware logs a warning when that happens.
+- **Size:** browsers silently drop a cookie over 4,096 bytes (name and value), which is about 2,800 characters of JSON. If a change does not fit, the request fails with an error that reaches `app.onError`; work your handler already did is not undone. If only a renewal does not fit, the visitor keeps the old cookie and the middleware logs one warning.
 - **Class instances:** create them inside `initData`. An instance defined outside it is shared between visitors.
 - **Logout:** clearing `state.data` replaces the browser’s cookie, but a copy made earlier still works, and its visits can keep renewing it. To revoke sessions, keep a session id in the state and check it on your server.
 - **Parallel requests:** the last response wins and replaces the whole state, even if it only renewed the cookie. A slow request can so undo a logout that finished during it. Keep unrelated state under separate keys.
@@ -153,8 +153,9 @@ Visitors keep their state, unless one of the first two points applies to your si
 
 1. **Plain HTTP:** if you do not set `secure` and the site is not on HTTPS or localhost, set `secure: false`.
 2. **Embedded sites and callbacks:** if you do not set `sameSite` and other sites embed yours or send it a POST, set `sameSite: 'None'`.
-3. **Scripts:** if page scripts look for the cookie or delete it, do that on the server instead, or set `httpOnly: false`.
-4. **Cookies that never expire:** without `maxAge` or `expires`, 0.2 wrote values that stay valid forever. Each is replaced on the visitor’s next request, but a copy made earlier still works. To end those too, [rotate the secret](#rotate-the-secret).
+3. **Large state:** if your logs show the 0.2 warning about cookies over 4,096 bytes, store less first. Those requests now fail.
+4. **Scripts:** if page scripts look for the cookie or delete it, do that on the server instead, or set `httpOnly: false`.
+5. **Cookies that never expire:** without `maxAge` or `expires`, 0.2 wrote values that stay valid forever. Each is replaced on the visitor’s next request, but a copy made earlier still works. To end those too, [rotate the secret](#rotate-the-secret).
 
 ## Roadmap
 

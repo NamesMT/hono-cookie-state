@@ -1,3 +1,4 @@
+import type { Context } from 'hono'
 import type { CreateCookieStateParams } from '#src/index.js'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -247,17 +248,72 @@ describe('secret rotation', () => {
 })
 
 describe('cookie size', () => {
-  it('warns when browsers would drop the cookie, without printing the state', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const small = await visit({}, undefined, d => void (d.text = 'x'.repeat(2700)))
-    expect(small.cookie!.length).toBeLessThanOrEqual(4096)
-    expect(warn).not.toHaveBeenCalled()
+  const small = { text: 'x'.repeat(2700) }
+  const large = { text: 'x'.repeat(3000) }
 
-    const large = await visit({}, undefined, d => void (d.text = 'x'.repeat(3000)))
-    expect(large.setCookie).toBeTruthy()
+  /** A cookie close to the limit, as 0.2.0 wrote it. Sealing it again adds the cookie name and goes over. */
+  async function nearLimit() {
+    for (let length = 2850; ; length--) {
+      const sealed = await seal({ metadata: {}, data: { text: 'x'.repeat(length) } }, SECRET, sealDefaults)
+      if (`state${sealed}`.length <= 4096)
+        return `state=${sealed}`
+    }
+  }
+
+  it('fails the request when a change does not fit, without printing the state', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await visit({}, undefined, d => Object.assign(d, small))).cookie!.length).toBeLessThanOrEqual(4096)
+
+    const { res, setCookie } = await visit({}, undefined, d => Object.assign(d, large))
+    expect(res.status).toBe(500)
+    expect(setCookie).toBeNull()
+    expect(error.mock.calls[0][0].message).toMatch(/"state" is over 4096 bytes/)
+    expect(error.mock.calls[0][0].message).not.toContain('xxx')
+  })
+
+  it('does not fail a page view, and keeps the cookie it cannot renew', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fresh = await visit({ initData: () => large })
+    expect(fresh.res.status).toBe(200)
+    expect(fresh.setCookie).toBeNull()
+
+    const app = new Hono().use(createCookieState({ key: 'state', secret: SECRET })).get('/', c => c.text('ok'))
+    const headers = { cookie: await nearLimit() }
+    for (let i = 0; i < 2; i++) {
+      const res = await app.request('/', { headers })
+      expect(res.status).toBe(200)
+      expect(res.headers.has('set-cookie')).toBe(false)
+    }
     expect(warn).toHaveBeenCalledOnce()
-    expect(warn.mock.calls[0][0]).toMatch(/"state" is \d+ bytes/)
-    expect(warn.mock.calls[0][0]).not.toContain('xxx')
+  })
+
+  it('stops a stream and drops its headers when the change made before it does not fit', async () => {
+    const cancel = vi.fn()
+    const app = new Hono()
+      .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET }))
+      .get('/', (c) => {
+        Object.assign(c.var.state.data, large)
+        return c.body(new ReadableStream({ cancel }), 200, { 'Content-Length': '2', 'Content-Encoding': 'gzip', 'Cache-Control': 'public, max-age=60', 'X-Other': 'kept' })
+      })
+      .onError((_, c) => c.text('failed', 500))
+    const res = await app.request('/')
+    expect(await res.text()).toBe('failed')
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(Object.fromEntries(res.headers)).toEqual({ 'content-type': expect.stringContaining('text/plain'), 'x-other': 'kept' })
+  })
+
+  it('keeps the error of a handler that already failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const onError = vi.fn((_: Error, c: Context) => c.text('refused', 400))
+    const app = new Hono()
+      .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET }))
+      .get('/', (c) => {
+        Object.assign(c.var.state.data, large)
+        throw new Error('refused')
+      })
+      .onError(onError)
+    expect((await app.request('/')).status).toBe(400)
+    expect(onError).toHaveBeenCalledOnce()
   })
 })
 

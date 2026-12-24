@@ -241,9 +241,18 @@ export function createCookieState<T extends Record<string, any>, K extends strin
       { ...sealDefaults, ttl: lifetime ? lifetime * 1000 : cookieOptions.expires!.getTime() - Date.now() },
     )
 
-    const size = sentName.length + sealed.length
-    if (size > MAX_COOKIE_SIZE)
-      console.warn(`[createCookieState] Cookie "${sentName}" is ${size} bytes. Browsers silently drop cookies over ${MAX_COOKIE_SIZE} bytes, so this update will be lost: store less in it`)
+    if (sentName.length + sealed.length > MAX_COOKIE_SIZE) {
+      const problem = `[createCookieState] Cookie "${sentName}" is over ${MAX_COOKIE_SIZE} bytes, which browsers silently drop.`
+      // Losing a change must not go unnoticed. A request that already failed keeps its own error
+      if (changed && !c.error) {
+        c.res.body?.cancel().catch(() => {})
+        // Hono copies the headers of the replaced response onto the error response
+        for (const name of ['Content-Length', 'Content-Encoding', 'Cache-Control'])
+          c.header(name, undefined)
+        throw new Error(`${problem} The state was not saved: store less in it`)
+      }
+      return warnOnce(`${problem} The visitor keeps the previous one: store less in it`)
+    }
 
     if ((cookieOptions.secure || cookieOptions.prefix) && isPlainHttp(c))
       warnOnce(`[createCookieState] Cookie "${sentName}" is Secure, but the site is used over plain HTTP. Browsers drop it, so state is not kept. Use HTTPS, or set cookieOptions.secure to false`)

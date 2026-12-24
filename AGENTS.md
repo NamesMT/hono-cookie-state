@@ -106,6 +106,7 @@ on Node 24, and only `test-and-codecov` uses 22. One-time trusted-publisher setu
   published package has no runtime dependency on it — check the bundle before changing that.
 - `autoRefreshSession` refreshes when less than half of the lifetime (`maxAge`, else 14 days), or less than 16 minutes, is left on the seal, or the cookie was sealed with an older secret. The cookie is only re-set when `refreshSession` is set or `data`, as JSON, differs from its snapshot.
 - A cookie whose seal never expires (0.2.x without `maxAge`) is always replaced by one that does, even without `autoRefreshSession`.
+- An oversized cookie throws only when the handler changed state. A page view must never fail because of a renewal or a large `initData`.
 - The plain-HTTP warning needs evidence from a browser (`isPlainHttp`): behind a TLS proxy the request URL is `http:` too.
 - The sealed payload is `{ metadata, data, cookie }`. `cookie` is the full cookie name and is absent in cookies from 0.2.0 and older; those must stay readable.
 - An omitted `secret` resolves from `COOKIE_STATE_SECRET` on each request. Missing or short secrets fail before the handler runs.
