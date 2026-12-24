@@ -11,7 +11,7 @@ type Data = Record<string, any>
 type Options = Partial<Omit<CreateCookieStateParams<Data>, 'key'>>
 
 /** Sends one request through a fresh app; `act` stands in for the route handler. */
-async function visit(options: Options, cookie?: string, act: (data: Data) => void = () => {}) {
+async function visit(options: Options, cookie?: string, act: (data: Data) => void = () => {}, { url = '/', headers = {} }: { url?: string, headers?: Record<string, string> } = {}) {
   let data: Data = {}
   const app = new Hono()
     .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET, ...options }))
@@ -20,7 +20,7 @@ async function visit(options: Options, cookie?: string, act: (data: Data) => voi
       data = structuredClone(c.var.state.data)
       return c.text('ok')
     })
-  const res = await app.request('/', { headers: cookie ? { cookie } : {} })
+  const res = await app.request(url, { headers: { ...headers, ...(cookie && { cookie }) } })
   const setCookie = res.headers.get('set-cookie')
   return { res, data, setCookie, cookie: setCookie?.split(';')[0] }
 }
@@ -154,9 +154,14 @@ describe('renewal', () => {
     expect(await readAt(10 * MINUTE, [9 * MINUTE, 18 * MINUTE])).toEqual([true, true])
   })
 
-  it('does not renew when turned off, or without a maxAge to extend', async () => {
+  it('keeps an active visitor past day 14 on the default options', async () => {
+    const renewed = await readAt(0, Array.from({ length: 60 }, (_, i) => (i + 1) * 23 * HOUR), { cookieOptions: undefined })
+    expect(renewed.filter(Boolean)).toHaveLength(7)
+  })
+
+  it('does not renew when turned off, or past a fixed expires date', async () => {
     expect(await readAt(14 * DAY, [13 * DAY], { autoRefreshSession: false })).toEqual([false])
-    expect(await readAt(14 * DAY, [13 * DAY], { cookieOptions: {} })).toEqual([false])
+    expect(await readAt(0, [13 * DAY], { autoRefreshSession: false, cookieOptions: undefined })).toEqual([false])
     expect(await readAt(14 * DAY, [13 * DAY], { cookieOptions: { expires: new Date(14 * DAY) } })).toEqual([false])
   })
 })
@@ -253,5 +258,45 @@ describe('cookie size', () => {
     expect(warn).toHaveBeenCalledOnce()
     expect(warn.mock.calls[0][0]).toMatch(/"state" is \d+ bytes/)
     expect(warn.mock.calls[0][0]).not.toContain('xxx')
+  })
+})
+
+describe('default cookie options', () => {
+  const change = (data: Data) => void (data.user = 'a')
+  const attributes = async (cookieOptions?: Options['cookieOptions']) =>
+    (await visit({ cookieOptions }, undefined, change)).setCookie!.split('; ').slice(1).sort()
+
+  it('sets safe attributes that can be overridden one by one', async () => {
+    expect(await attributes()).toEqual(['HttpOnly', 'Path=/', 'SameSite=Lax', 'Secure'])
+    expect(await attributes({ sameSite: undefined, secure: undefined })).toEqual(['HttpOnly', 'Path=/', 'SameSite=Lax', 'Secure'])
+    expect(await attributes({ maxAge: 60, sameSite: 'None' })).toEqual(['HttpOnly', 'Max-Age=60', 'Path=/', 'SameSite=None', 'Secure'])
+    expect(await attributes({ httpOnly: false, secure: false, sameSite: 'Strict', path: '/app' })).toEqual(['Path=/app', 'SameSite=Strict'])
+  })
+
+  it('sends no cookie until state changes', async () => {
+    expect((await visit({ initData: () => ({ id: 1 }) })).setCookie).toBeNull()
+    const written = await visit({ initData: () => ({ id: 1 }) }, undefined, change)
+    expect((await visit({}, written.cookie)).data).toEqual({ id: 1, user: 'a' })
+  })
+
+  it('stops accepting a copied cookie after 14 days', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { cookie } = await visit({}, undefined, change)
+    vi.setSystemTime(Date.now() + 13 * 24 * 3600_000)
+    expect((await visit({}, cookie)).data).toEqual({ user: 'a' })
+    vi.setSystemTime(Date.now() + 2 * 24 * 3600_000)
+    expect((await visit({}, cookie)).data).toEqual({})
+  })
+
+  it.each([
+    ['by default', {}],
+    ['with autoRefreshSession off', { autoRefreshSession: false }],
+    ['with a fixed expires date', { cookieOptions: { expires: new Date(Date.now() + 3600_000) } }],
+  ] as [string, Options][])('replaces a 0.2.x cookie that never expires, %s', async (_, options) => {
+    const old = `state=${await seal({ metadata: {}, data: { user: 'a' } }, SECRET, sealDefaults)}`
+    const first = await visit(options, old)
+    expect(first.data).toEqual({ user: 'a' })
+    expect(first.cookie!.split('*')[5]).toMatch(/^\d+$/)
+    expect((await visit(options, first.cookie)).setCookie).toBeNull()
   })
 })
