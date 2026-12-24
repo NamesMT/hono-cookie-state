@@ -72,6 +72,41 @@ function toStored<V>(value: V): V {
   return JSON.parse(JSON.stringify({ value })).value
 }
 
+/** Headers that describe a response's own body or target, or let caches store it. */
+const BODY_HEADERS = [
+  'Accept-Ranges',
+  'Cache-Control',
+  'CDN-Cache-Control',
+  'Content-Disposition',
+  'Content-Encoding',
+  'Content-Language',
+  'Content-Length',
+  'Content-Location',
+  'Content-Range',
+  'Content-Type',
+  'ETag',
+  'Expires',
+  'Last-Modified',
+  'Location',
+  'Surrogate-Control',
+  'Transfer-Encoding',
+]
+
+/**
+ * Stops the handler's response. Hono copies its headers onto the error response, so only those of
+ * other middleware, such as CORS, may stay. The response is replaced because a fetched one has read-only headers.
+ */
+function abandonResponse(c: Context): void {
+  const { body, headers } = c.res
+  // Assigning over a response would merge its headers back in
+  c.res = undefined
+  c.res = new Response(null, { headers })
+  // `c.header` also clears the copy that older Hono versions keep in the context
+  for (const name of BODY_HEADERS)
+    c.header(name, undefined)
+  body?.cancel().catch(() => {})
+}
+
 const LOOPBACK_HOST = /^(?:(?:.+\.)?localhost|127\..+|\[::1\])$/
 const HTTPS = /https/i
 
@@ -245,10 +280,7 @@ export function createCookieState<T extends Record<string, any>, K extends strin
       const problem = `[createCookieState] Cookie "${sentName}" is over ${MAX_COOKIE_SIZE} bytes, which browsers silently drop.`
       // Losing a change must not go unnoticed. A request that already failed keeps its own error
       if (changed && !c.error) {
-        c.res.body?.cancel().catch(() => {})
-        // Hono copies the headers of the replaced response onto the error response
-        for (const name of ['Content-Length', 'Content-Encoding', 'Cache-Control'])
-          c.header(name, undefined)
+        abandonResponse(c)
         throw new Error(`${problem} The state was not saved: store less in it`)
       }
       return warnOnce(`${problem} The visitor keeps the previous one: store less in it`)

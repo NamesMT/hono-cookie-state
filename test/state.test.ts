@@ -1,6 +1,8 @@
 import type { Context } from 'hono'
 import type { CreateCookieStateParams } from '#src/index.js'
 import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import { secureHeaders } from 'hono/secure-headers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCookieState } from '#src/index.js'
 import { seal, defaults as sealDefaults } from '#src/internal/iron-crypto.js'
@@ -300,6 +302,54 @@ describe('cookie size', () => {
     expect(await res.text()).toBe('failed')
     expect(cancel).toHaveBeenCalledOnce()
     expect(Object.fromEntries(res.headers)).toEqual({ 'content-type': expect.stringContaining('text/plain'), 'x-other': 'kept' })
+  })
+
+  it.each([
+    ['a fetched response', () => fetch('data:text/plain,ok')],
+    ['a redirect', () => Response.redirect('https://example.com/next')],
+  ])('reports the size when the handler returns %s, whose headers cannot be changed', async (_, respond) => {
+    const onError = vi.fn((_: Error, c: Context) => c.text('failed', 500))
+    const app = new Hono()
+      .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET }))
+      .get('/', (c) => {
+        Object.assign(c.var.state.data, large)
+        return respond()
+      })
+      .onError(onError)
+    const res = await app.request('/')
+    expect(onError).toHaveBeenCalledOnce()
+    expect(onError.mock.calls[0][0].message).toMatch(/"state" is over 4096 bytes/)
+    expect([res.status, await res.text(), res.headers.get('location')]).toEqual([500, 'failed', null])
+  })
+
+  it('drops headers about the abandoned body, but keeps those of other middleware', async () => {
+    const app = new Hono()
+      .use(cors({ origin: 'https://example.com' }), secureHeaders({ contentSecurityPolicy: { defaultSrc: ['\'self\''] } }))
+      .use(createCookieState<Data, 'state'>({ key: 'state', secret: SECRET }))
+      .get('/', (c) => {
+        Object.assign(c.var.state.data, large)
+        c.header('ETag', '"1"')
+        c.header('Set-Cookie', 'a=1', { append: true })
+        c.header('Set-Cookie', 'b=2', { append: true })
+        return c.body('%PDF', 200, {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'attachment',
+          'Content-Language': 'en',
+          'Last-Modified': 'Thu, 01 Jan 1970 00:00:00 GMT',
+          'Location': '/next',
+          'Expires': 'Thu, 01 Jan 2099 00:00:00 GMT',
+          'CDN-Cache-Control': 'max-age=60',
+        })
+      })
+      .onError((_, c) => c.text('failed', 500))
+    const { headers } = await app.request('/', { headers: { origin: 'https://example.com' } })
+    for (const name of ['etag', 'content-disposition', 'content-language', 'last-modified', 'location', 'expires', 'cdn-cache-control'])
+      expect(headers.has(name), name).toBe(false)
+    expect(headers.get('content-type')).toContain('text/plain')
+    expect(headers.get('access-control-allow-origin')).toBe('https://example.com')
+    expect(headers.get('content-security-policy')).toBe('default-src \'self\'')
+    expect(headers.get('x-frame-options')).toBe('SAMEORIGIN')
+    expect(headers.getSetCookie()).toEqual(['a=1', 'b=2'])
   })
 
   it('keeps the error of a handler that already failed', async () => {
