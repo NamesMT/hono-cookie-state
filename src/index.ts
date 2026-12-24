@@ -120,7 +120,10 @@ export interface CreateCookieStateParams<T extends Record<string, any>> {
   initData?: (c: Context) => Awaitable<T>
 
   /**
-   * Whether to refresh the session automatically when its near expiration (16 minutes)
+   * Whether a visit extends the cookie once half of `cookieOptions.maxAge` has passed, or less than
+   * 16 minutes are left. A cookie without `maxAge` has nothing to extend.
+   *
+   * Turn it off to end a session `maxAge` after its last change, however active the visitor is.
    *
    * @default true
    */
@@ -140,6 +143,9 @@ export function createCookieState<T extends Record<string, any>, K extends strin
   // The context variable stays keyed by `key`, the cookie name may differ
   const cookieName = cookieKey ?? key
   const sentName = COOKIE_PREFIXES[cookieOptions?.prefix ?? 'none'] + cookieName
+  // Renew at half the lifetime, so regular visitors keep their state without a new cookie on every request.
+  // At least 16 minutes, so short sessions do not end between two visits
+  const renewBefore = Math.max(16 * 60, (cookieOptions?.maxAge ?? 0) / 2)
 
   return createMiddleware(async (c, next) => {
     const envs = env(c) as Record<string, string | undefined>
@@ -164,8 +170,8 @@ export function createCookieState<T extends Record<string, any>, K extends strin
 
     c.set(key, CSI)
 
-    // Set refreshSession flag if nearly expired (16 minutes) or sealed with an older secret
-    if (autoRefreshSession && (pD?.outdated || (CSI.metadata.exp && ((unix() + 960) > CSI.metadata.exp))))
+    // Set refreshSession flag if due for renewal or sealed with an older secret
+    if (autoRefreshSession && (pD?.outdated || (CSI.metadata.exp && unix() + renewBefore > CSI.metadata.exp)))
       CSI.refreshSession = true
 
     await next()

@@ -119,6 +119,48 @@ describe('expiry', () => {
   })
 })
 
+describe('renewal', () => {
+  const MINUTE = 60_000
+  const HOUR = 60 * MINUTE
+  const DAY = 24 * HOUR
+
+  /** Creates the state at 0, then only reads it at each given time. Returns whether each visit was sent a new cookie. */
+  async function readAt(maxAge: number, times: number[], options: Options = {}) {
+    vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+    const all: Options = { cookieOptions: { maxAge: maxAge / 1000 }, ...options }
+    let { cookie } = await visit(all, undefined, d => void (d.user = 'a'))
+    const renewed: boolean[] = []
+    for (const time of times) {
+      vi.setSystemTime(time)
+      const read = await visit(all, cookie)
+      expect(read.data, `at ${time / MINUTE} minutes`).toEqual({ user: 'a' })
+      renewed.push(!!read.setCookie)
+      cookie = read.cookie ?? cookie
+    }
+    return renewed
+  }
+
+  it('keeps the state of a visitor who returns every 23 hours, without a new cookie each time', async () => {
+    const renewed = await readAt(14 * DAY, Array.from({ length: 60 }, (_, i) => (i + 1) * 23 * HOUR))
+    expect(renewed.filter(Boolean)).toHaveLength(7)
+  })
+
+  it('renews once half the lifetime has passed, and not again right after', async () => {
+    expect(await readAt(14 * DAY, [7 * DAY, 7 * DAY + MINUTE, 7 * DAY + 2 * MINUTE])).toEqual([false, true, false])
+  })
+
+  it('still renews short lifetimes 16 minutes ahead, so they last as long as before', async () => {
+    expect(await readAt(20 * MINUTE, [3 * MINUTE, 5 * MINUTE, 24 * MINUTE])).toEqual([false, true, true])
+    expect(await readAt(10 * MINUTE, [9 * MINUTE, 18 * MINUTE])).toEqual([true, true])
+  })
+
+  it('does not renew when turned off, or without a maxAge to extend', async () => {
+    expect(await readAt(14 * DAY, [13 * DAY], { autoRefreshSession: false })).toEqual([false])
+    expect(await readAt(14 * DAY, [13 * DAY], { cookieOptions: {} })).toEqual([false])
+    expect(await readAt(14 * DAY, [13 * DAY], { cookieOptions: { expires: new Date(14 * DAY) } })).toEqual([false])
+  })
+})
+
 describe('cookie name binding', () => {
   it('ignores a value copied from another cookie sealed with the same secret', async () => {
     const prefs = await visit({ cookieKey: 'prefs' }, undefined, d => void (d.role = 'admin'))
